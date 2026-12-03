@@ -112,7 +112,8 @@ function SportSection({ sport, isSnake, isFaab }: { sport: { sportLeagueId: stri
   const { draftedEntries, waiverEntries, eligible } = useMemo(() => {
     const drafted = sport.entries.filter(e => e.acquisitionType !== 'waiver');
     const waiver = sport.entries.filter(e => e.acquisitionType === 'waiver');
-    const elig = drafted.filter(e => e.gamesPlayed >= minGames && (e.price ?? 0) > 0);
+    const played = (e: InsightEntry) => e.wins + e.draws + e.losses;
+    const elig = drafted.filter(e => played(e) >= minGames && (e.price ?? 0) > 0);
     return { draftedEntries: drafted, waiverEntries: waiver, eligible: elig };
   }, [sport.entries, minGames]);
 
