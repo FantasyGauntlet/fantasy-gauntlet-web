@@ -18,8 +18,18 @@ const MIN_GAMES: Record<string, number> = {
 };
 
 function formBadge(tag: 'hot' | 'cold' | null) {
-  if (tag === 'hot') return <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-warning/15 text-warning">HOT</span>;
-  if (tag === 'cold') return <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-info/15 text-info">COLD</span>;
+  if (tag === 'hot') return (
+    <span className="inline-flex items-center gap-0.5 text-[9px] font-bold tracking-wide px-1.5 py-0.5 rounded bg-orange-500/10 text-orange-400 border border-orange-500/20 whitespace-nowrap flex-shrink-0">
+      <svg width="7" height="7" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><path d="M5 8V2M2 5l3-3 3 3"/></svg>
+      HOT
+    </span>
+  );
+  if (tag === 'cold') return (
+    <span className="inline-flex items-center gap-0.5 text-[9px] font-bold tracking-wide px-1.5 py-0.5 rounded bg-blue-500/10 text-blue-400 border border-blue-500/20 whitespace-nowrap flex-shrink-0">
+      <svg width="7" height="7" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><path d="M5 2v6M2 5l3 3 3-3"/></svg>
+      COLD
+    </span>
+  );
   return null;
 }
 
