@@ -108,7 +108,6 @@ function HighlightCard({ label, sublabel, entry, isSnake, isFaab, accentClass }:
 
 function SportSection({ sport, isSnake, isFaab }: { sport: { sportLeagueId: string; entries: InsightEntry[] }; isSnake: boolean; isFaab: boolean }) {
   const minGames = MIN_GAMES[sport.sportLeagueId] ?? 3;
-  const label = SPORT_LABEL[sport.sportLeagueId] ?? sport.sportLeagueId.toUpperCase();
 
   const { draftedEntries, waiverEntries, eligible } = useMemo(() => {
     const drafted = sport.entries.filter(e => e.acquisitionType !== 'waiver');
@@ -117,7 +116,15 @@ function SportSection({ sport, isSnake, isFaab }: { sport: { sportLeagueId: stri
     return { draftedEntries: drafted, waiverEntries: waiver, eligible: elig };
   }, [sport.entries, minGames]);
 
-  const bestBuy = useMemo(() => eligible.length ? eligible.reduce((a, b) => (b.pointsPerDollar ?? 0) > (a.pointsPerDollar ?? 0) ? b : a) : null, [eligible]);
+  // Best buy: must also be in the top half of scorers to avoid cheap $1 teams
+  // gaming pts/$ even if their raw points are mediocre.
+  const bestBuy = useMemo(() => {
+    if (!eligible.length) return null;
+    const sorted = [...eligible].sort((a, b) => b.points - a.points);
+    const topHalf = sorted.slice(0, Math.ceil(sorted.length / 2));
+    if (!topHalf.length) return null;
+    return topHalf.reduce((a, b) => (b.pointsPerDollar ?? 0) > (a.pointsPerDollar ?? 0) ? b : a);
+  }, [eligible]);
   const worstBuy = useMemo(() => eligible.length ? eligible.reduce((a, b) => (b.pointsPerDollar ?? Infinity) < (a.pointsPerDollar ?? Infinity) ? b : a) : null, [eligible]);
   const bestPickup = useMemo(() => waiverEntries.length ? waiverEntries.reduce((a, b) => b.points > a.points ? b : a) : null, [waiverEntries]);
 
@@ -133,7 +140,7 @@ function SportSection({ sport, isSnake, isFaab }: { sport: { sportLeagueId: stri
     return Math.round(vals.reduce((a, b) => a + b, 0) / vals.length * 10) / 10;
   }, [eligible]);
 
-  const [sortBy, setSortBy] = useState<'pts' | 'price' | 'value' | 'owner'>('pts');
+  const [sortBy, setSortBy] = useState<'pts' | 'price' | 'value'>('pts');
   const [showWaivers, setShowWaivers] = useState(false);
 
   const displayEntries = useMemo(() => {
@@ -142,7 +149,6 @@ function SportSection({ sport, isSnake, isFaab }: { sport: { sportLeagueId: stri
       if (sortBy === 'pts') return b.points - a.points;
       if (sortBy === 'price') return (b.price ?? b.pickIndex ?? 0) - (a.price ?? a.pickIndex ?? 0);
       if (sortBy === 'value') return (b.pointsPerDollar ?? 0) - (a.pointsPerDollar ?? 0);
-      if (sortBy === 'owner') return (a.originalOwnerName).localeCompare(b.originalOwnerName);
       return 0;
     });
   }, [showWaivers, draftedEntries, waiverEntries, sortBy]);
@@ -151,18 +157,17 @@ function SportSection({ sport, isSnake, isFaab }: { sport: { sportLeagueId: stri
 
   return (
     <div className="mb-10">
-      {/* Sport header */}
-      <div className="flex items-center justify-between gap-3 mb-4">
-        <h2 className="text-base font-bold text-copy">{label}</h2>
-        <div className="flex items-center gap-3 text-xs text-copy-3">
-          {avgPrice != null && !isSnake && (
-            <span>Avg price <span className="font-semibold text-copy-2">${avgPrice}</span></span>
+      {/* Stats summary */}
+      {(!isSnake && (avgPrice != null || avgPtsDollar != null)) && (
+        <div className="flex items-center gap-4 mb-4 text-xs text-copy-3">
+          {avgPrice != null && (
+            <span>League avg price <span className="font-semibold text-copy-2">${avgPrice}</span></span>
           )}
-          {avgPtsDollar != null && !isSnake && (
-            <span>Avg pts/$ <span className="font-semibold text-copy-2">{avgPtsDollar}</span></span>
+          {avgPtsDollar != null && (
+            <span>League avg pts/$ <span className="font-semibold text-copy-2">{avgPtsDollar}</span></span>
           )}
         </div>
-      </div>
+      )}
 
       {/* Highlight cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 mb-6">
@@ -218,13 +223,13 @@ function SportSection({ sport, isSnake, isFaab }: { sport: { sportLeagueId: stri
         )}
         <div className="flex items-center gap-1.5 ml-auto">
           <span className="text-xs text-copy-3">Sort:</span>
-          {(['pts', ...(!isSnake && !showWaivers ? ['value'] : []), ...(!showWaivers ? ['price'] : []), 'owner'] as ('pts' | 'price' | 'value' | 'owner')[]).map(s => (
+          {(['pts', ...(!isSnake && !showWaivers ? ['value'] : []), ...(!showWaivers ? ['price'] : [])] as ('pts' | 'price' | 'value')[]).map(s => (
             <button
               key={s}
               onClick={() => setSortBy(s)}
               className={`text-xs px-2.5 py-1 rounded-lg transition-colors ${sortBy === s ? 'bg-brand text-white font-medium' : 'text-copy-3 hover:text-copy-2 bg-field'}`}
             >
-              {s === 'pts' ? 'Points' : s === 'value' ? 'Pts/$' : s === 'price' ? (isSnake ? 'Round' : 'Price') : 'Owner'}
+              {s === 'pts' ? 'Points' : s === 'value' ? 'Pts/$' : isSnake ? 'Round' : 'Price'}
             </button>
           ))}
         </div>
@@ -322,10 +327,11 @@ function SportSection({ sport, isSnake, isFaab }: { sport: { sportLeagueId: stri
 export function InsightsTab({ leagueId }: { leagueId: string }) {
   const [data, setData] = useState<InsightsData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [selectedSport, setSelectedSport] = useState<string | null>(null);
 
   useEffect(() => {
     api.get<InsightsData>(`/leagues/${leagueId}/insights`)
-      .then(setData)
+      .then(d => { setData(d); if (d.sports.length) setSelectedSport(d.sports[0].sportLeagueId); })
       .catch(() => {})
       .finally(() => setLoading(false));
   }, [leagueId]);
@@ -340,16 +346,35 @@ export function InsightsTab({ leagueId }: { leagueId: string }) {
     </div>
   );
 
+  const activeSport = data.sports.find(s => s.sportLeagueId === selectedSport) ?? data.sports[0];
+
   return (
     <div>
-      {data.sports.map(sport => (
-        <SportSection
-          key={sport.sportLeagueId}
-          sport={sport}
-          isSnake={data.isSnake}
-          isFaab={data.isFaab}
-        />
-      ))}
+      {/* Sport selector — only shown when there are multiple sports */}
+      {data.sports.length > 1 && (
+        <div className="flex gap-1.5 flex-wrap mb-6">
+          {data.sports.map(s => (
+            <button
+              key={s.sportLeagueId}
+              onClick={() => setSelectedSport(s.sportLeagueId)}
+              className={`px-3.5 py-1.5 rounded-full text-sm font-medium transition-colors ${
+                s.sportLeagueId === activeSport.sportLeagueId
+                  ? 'bg-brand text-white'
+                  : 'bg-field text-copy-3 hover:text-copy-2 hover:bg-field-2'
+              }`}
+            >
+              {SPORT_LABEL[s.sportLeagueId] ?? s.sportLeagueId.toUpperCase()}
+            </button>
+          ))}
+        </div>
+      )}
+
+      <SportSection
+        key={activeSport.sportLeagueId}
+        sport={activeSport}
+        isSnake={data.isSnake}
+        isFaab={data.isFaab}
+      />
     </div>
   );
 }
