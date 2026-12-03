@@ -295,8 +295,8 @@ function SportSection({ sport, isSnake, isFaab, withBonuses, leagueId }: { sport
                       />
                     </div>
                   </div>
-                  <span className={`text-sm font-semibold tabular-nums flex-shrink-0 ${isFirst ? 'text-positive' : isLast ? 'text-danger' : 'text-copy-2'}`}>
-                    {!isSnake && owner.ptsDollar != null ? `${owner.ptsDollar} pts/$` : `${owner.pts.toFixed(1)} pts`}
+                  <span className={`text-sm font-semibold tabular-nums flex-shrink-0 text-right min-w-[72px] ${isFirst ? 'text-positive' : isLast ? 'text-danger' : 'text-copy-2'}`}>
+                    {!isSnake && owner.ptsDollar != null ? `${owner.ptsDollar.toFixed(1)} pts/$` : `${owner.pts.toFixed(1)} pts`}
                   </span>
                 </div>
               );
