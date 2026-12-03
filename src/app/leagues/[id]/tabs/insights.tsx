@@ -171,6 +171,27 @@ function SportSection({ sport, isSnake, isFaab, withBonuses, leagueId }: { sport
     ownerDisplayName: e.currentOwnerName ?? e.originalOwnerName ?? undefined,
   });
 
+  // Owner rankings — group currently-owned drafted teams by manager
+  const ownerRankings = useMemo(() => {
+    const map = new Map<string, { name: string; pts: number; ptsDollar: number | null; count: number; totalDollar: number }>();
+    for (const e of draftedEntries) {
+      if (!e.currentOwnerId) continue; // skip dropped
+      const key = e.currentOwnerId;
+      const existing = map.get(key) ?? { name: e.currentOwnerName ?? 'Unknown', pts: 0, ptsDollar: null, count: 0, totalDollar: 0 };
+      existing.pts += effPts(e);
+      existing.count += 1;
+      existing.totalDollar += e.price ?? 0;
+      map.set(key, existing);
+    }
+    // Compute avg pts/$ per manager (total pts / total spend)
+    for (const [, v] of map) {
+      v.ptsDollar = !isSnake && v.totalDollar > 0 ? Math.round((v.pts / v.totalDollar) * 10) / 10 : null;
+    }
+    return [...map.values()].sort((a, b) =>
+      isSnake ? b.pts - a.pts : (b.ptsDollar ?? 0) - (a.ptsDollar ?? 0)
+    );
+  }, [draftedEntries, isSnake, withBonuses]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const [sortBy, setSortBy] = useState<'pts' | 'price' | 'value'>('pts');
   const [showWaivers, setShowWaivers] = useState(false);
 
@@ -243,6 +264,46 @@ function SportSection({ sport, isSnake, isFaab, withBonuses, leagueId }: { sport
           />
         )}
       </div>
+
+      {/* Owner rankings */}
+      {ownerRankings.length > 1 && (
+        <div className="mb-6">
+          <p className="text-xs font-semibold uppercase tracking-widest text-copy-3 mb-2">
+            {isSnake ? 'Manager Rankings — Total Points' : 'Manager Rankings — Pts per Dollar Spent'}
+          </p>
+          <div className="bg-card border border-line rounded-2xl overflow-hidden">
+            {ownerRankings.map((owner, i) => {
+              const isFirst = i === 0;
+              const isLast = i === ownerRankings.length - 1;
+              const pct = ownerRankings[0].ptsDollar
+                ? Math.round(((owner.ptsDollar ?? 0) / ownerRankings[0].ptsDollar) * 100)
+                : ownerRankings[0].pts > 0
+                  ? Math.round((owner.pts / ownerRankings[0].pts) * 100)
+                  : 0;
+              return (
+                <div key={owner.name} className={`flex items-center gap-3 px-4 py-2.5 ${i < ownerRankings.length - 1 ? 'border-b border-line' : ''}`}>
+                  <span className={`text-xs font-bold w-5 flex-shrink-0 tabular-nums ${isFirst ? 'text-positive' : isLast ? 'text-danger' : 'text-copy-3'}`}>
+                    {i + 1}
+                  </span>
+                  <span className="text-sm text-copy flex-1 truncate">{owner.name}</span>
+                  {/* Bar */}
+                  <div className="flex-1 max-w-[120px] hidden sm:block">
+                    <div className="h-1.5 rounded-full bg-field overflow-hidden">
+                      <div
+                        className={`h-full rounded-full transition-all ${isFirst ? 'bg-positive' : isLast ? 'bg-danger' : 'bg-brand/50'}`}
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                  </div>
+                  <span className={`text-sm font-semibold tabular-nums flex-shrink-0 ${isFirst ? 'text-positive' : isLast ? 'text-danger' : 'text-copy-2'}`}>
+                    {!isSnake && owner.ptsDollar != null ? `${owner.ptsDollar} pts/$` : `${owner.pts.toFixed(1)} pts`}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Toggle + sort */}
       <div className="flex items-center justify-between gap-3 mb-3 flex-wrap">
