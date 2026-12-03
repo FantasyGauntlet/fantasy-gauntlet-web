@@ -17,7 +17,8 @@ const MIN_GAMES: Record<string, number> = {
   'premier-league': 5, ucl: 2, 'world-cup': 1,
 };
 
-function formBadge(tag: 'hot' | 'cold' | null) {
+function formBadge(tag: 'hot' | 'cold' | null, seasonActive: boolean) {
+  if (!seasonActive) return null;
   if (tag === 'hot') return (
     <span className="inline-flex items-center gap-0.5 text-[9px] font-bold tracking-wide px-1.5 py-0.5 rounded bg-orange-500/10 text-orange-400 border border-orange-500/20 whitespace-nowrap flex-shrink-0">
       <svg width="7" height="7" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><path d="M5 8V2M2 5l3-3 3 3"/></svg>
@@ -70,7 +71,7 @@ function HighlightCard({ label, sublabel, entry, pts, ptsDollar, isSnake, isFaab
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-1.5 flex-wrap">
             <p className="text-sm font-semibold text-copy truncate">{entry.teamName}</p>
-            {formBadge(entry.formTag)}
+            {formBadge(entry.formTag, entry.seasonActive)}
           </div>
           <p className="text-xs text-copy-3 mt-0.5">
             {dropped
@@ -285,7 +286,7 @@ function SportSection({ sport, isSnake, isFaab, withBonuses }: { sport: { sportL
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5 flex-wrap">
                             <span className="font-medium text-copy truncate">{entry.teamName}</span>
-                            {formBadge(entry.formTag)}
+                            {formBadge(entry.formTag, entry.seasonActive)}
                             {dropped && <span className="text-[10px] text-copy-3 italic">dropped</span>}
                           </div>
                         </div>
