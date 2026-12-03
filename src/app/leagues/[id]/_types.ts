@@ -190,3 +190,16 @@ export interface InsightsData {
   memberCount: number;
   sports: SportInsights[];
 }
+
+export interface LeagueOverview {
+  leagueId: string;
+  leagueName: string;
+  leagueState: string;
+  rank: number | null;
+  memberCount: number;
+  totalPoints: number;
+  isSnake: boolean;
+  isFaab: boolean;
+  startingBudget: number | null;
+  myEntries: InsightEntry[];
+}
