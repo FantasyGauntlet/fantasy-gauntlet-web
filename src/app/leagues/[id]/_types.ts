@@ -170,7 +170,9 @@ export interface InsightEntry {
   losses: number;
   gamesPlayed: number;
   points: number;
+  bonusPoints: number;
   pointsPerDollar: number | null;
+  totalPointsPerDollar: number | null;
   formTag: 'hot' | 'cold' | null;
   seasonActive: boolean;
 }

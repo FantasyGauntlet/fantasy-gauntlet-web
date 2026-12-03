@@ -37,12 +37,14 @@ interface HighlightCardProps {
   label: string;
   sublabel: string;
   entry: InsightEntry;
+  pts: number;
+  ptsDollar: number | null;
   isSnake: boolean;
   isFaab: boolean;
   accentClass: string;
 }
 
-function HighlightCard({ label, sublabel, entry, isSnake, isFaab, accentClass }: HighlightCardProps) {
+function HighlightCard({ label, sublabel, entry, pts, ptsDollar, isSnake, isFaab, accentClass }: HighlightCardProps) {
   const owner = entry.currentOwnerName ?? entry.originalOwnerName;
   const dropped = !entry.currentOwnerId;
 
@@ -69,7 +71,7 @@ function HighlightCard({ label, sublabel, entry, isSnake, isFaab, accentClass }:
       </div>
       <div className="flex items-center gap-4 pl-2 flex-wrap">
         <div>
-          <p className="text-lg font-bold text-copy tabular-nums">{entry.points.toFixed(1)}</p>
+          <p className="text-lg font-bold text-copy tabular-nums">{pts.toFixed(1)}</p>
           <p className="text-[10px] text-copy-3">pts this season</p>
         </div>
         {entry.acquisitionType !== 'waiver' && (
@@ -81,15 +83,13 @@ function HighlightCard({ label, sublabel, entry, isSnake, isFaab, accentClass }:
               </div>
             ) : (
               <div>
-                <p className="text-lg font-bold text-copy tabular-nums">
-                  ${entry.price ?? 0}
-                </p>
+                <p className="text-lg font-bold text-copy tabular-nums">${entry.price ?? 0}</p>
                 <p className="text-[10px] text-copy-3">paid at draft</p>
               </div>
             )}
-            {!isSnake && entry.pointsPerDollar != null && (
+            {!isSnake && ptsDollar != null && (
               <div>
-                <p className="text-lg font-bold text-copy tabular-nums">{entry.pointsPerDollar}</p>
+                <p className="text-lg font-bold text-copy tabular-nums">{ptsDollar}</p>
                 <p className="text-[10px] text-copy-3">pts / $</p>
               </div>
             )}
@@ -106,8 +106,11 @@ function HighlightCard({ label, sublabel, entry, isSnake, isFaab, accentClass }:
   );
 }
 
-function SportSection({ sport, isSnake, isFaab }: { sport: { sportLeagueId: string; entries: InsightEntry[] }; isSnake: boolean; isFaab: boolean }) {
+function SportSection({ sport, isSnake, isFaab, withBonuses }: { sport: { sportLeagueId: string; entries: InsightEntry[] }; isSnake: boolean; isFaab: boolean; withBonuses: boolean }) {
   const minGames = MIN_GAMES[sport.sportLeagueId] ?? 3;
+
+  const effPts = (e: InsightEntry) => e.points + (withBonuses ? e.bonusPoints : 0);
+  const effPtsDollar = (e: InsightEntry) => withBonuses ? (e.totalPointsPerDollar ?? e.pointsPerDollar) : e.pointsPerDollar;
 
   const { draftedEntries, waiverEntries, eligible } = useMemo(() => {
     const drafted = sport.entries.filter(e => e.acquisitionType !== 'waiver');
@@ -117,17 +120,16 @@ function SportSection({ sport, isSnake, isFaab }: { sport: { sportLeagueId: stri
     return { draftedEntries: drafted, waiverEntries: waiver, eligible: elig };
   }, [sport.entries, minGames]);
 
-  // Best buy: must also be in the top half of scorers to avoid cheap $1 teams
-  // gaming pts/$ even if their raw points are mediocre.
+  // Best buy: must be top-half scorer to prevent $1 teams with low totals gaming pts/$
   const bestBuy = useMemo(() => {
     if (!eligible.length) return null;
-    const sorted = [...eligible].sort((a, b) => b.points - a.points);
+    const sorted = [...eligible].sort((a, b) => effPts(b) - effPts(a));
     const topHalf = sorted.slice(0, Math.ceil(sorted.length / 2));
     if (!topHalf.length) return null;
-    return topHalf.reduce((a, b) => (b.pointsPerDollar ?? 0) > (a.pointsPerDollar ?? 0) ? b : a);
-  }, [eligible]);
-  const worstBuy = useMemo(() => eligible.length ? eligible.reduce((a, b) => (b.pointsPerDollar ?? Infinity) < (a.pointsPerDollar ?? Infinity) ? b : a) : null, [eligible]);
-  const bestPickup = useMemo(() => waiverEntries.length ? waiverEntries.reduce((a, b) => b.points > a.points ? b : a) : null, [waiverEntries]);
+    return topHalf.reduce((a, b) => (effPtsDollar(b) ?? 0) > (effPtsDollar(a) ?? 0) ? b : a);
+  }, [eligible, withBonuses]); // eslint-disable-line react-hooks/exhaustive-deps
+  const worstBuy = useMemo(() => eligible.length ? eligible.reduce((a, b) => (effPtsDollar(b) ?? Infinity) < (effPtsDollar(a) ?? Infinity) ? b : a) : null, [eligible, withBonuses]); // eslint-disable-line react-hooks/exhaustive-deps
+  const bestPickup = useMemo(() => waiverEntries.length ? waiverEntries.reduce((a, b) => effPts(b) > effPts(a) ? b : a) : null, [waiverEntries, withBonuses]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const avgPrice = useMemo(() => {
     const withPrice = draftedEntries.filter(e => (e.price ?? 0) > 0);
@@ -137,9 +139,9 @@ function SportSection({ sport, isSnake, isFaab }: { sport: { sportLeagueId: stri
 
   const avgPtsDollar = useMemo(() => {
     if (eligible.length === 0) return null;
-    const vals = eligible.map(e => e.pointsPerDollar ?? 0);
+    const vals = eligible.map(e => effPtsDollar(e) ?? 0);
     return Math.round(vals.reduce((a, b) => a + b, 0) / vals.length * 10) / 10;
-  }, [eligible]);
+  }, [eligible, withBonuses]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const [sortBy, setSortBy] = useState<'pts' | 'price' | 'value'>('pts');
   const [showWaivers, setShowWaivers] = useState(false);
@@ -147,12 +149,12 @@ function SportSection({ sport, isSnake, isFaab }: { sport: { sportLeagueId: stri
   const displayEntries = useMemo(() => {
     const src = showWaivers ? waiverEntries : draftedEntries;
     return [...src].sort((a, b) => {
-      if (sortBy === 'pts') return b.points - a.points;
+      if (sortBy === 'pts') return effPts(b) - effPts(a);
       if (sortBy === 'price') return (b.price ?? b.pickIndex ?? 0) - (a.price ?? a.pickIndex ?? 0);
-      if (sortBy === 'value') return (b.pointsPerDollar ?? 0) - (a.pointsPerDollar ?? 0);
+      if (sortBy === 'value') return (effPtsDollar(b) ?? 0) - (effPtsDollar(a) ?? 0);
       return 0;
     });
-  }, [showWaivers, draftedEntries, waiverEntries, sortBy]);
+  }, [showWaivers, draftedEntries, waiverEntries, sortBy, withBonuses]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!sport.entries.length) return null;
 
@@ -170,6 +172,7 @@ function SportSection({ sport, isSnake, isFaab }: { sport: { sportLeagueId: stri
         </div>
       )}
 
+
       {/* Highlight cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 mb-6">
         {bestBuy && (
@@ -177,6 +180,8 @@ function SportSection({ sport, isSnake, isFaab }: { sport: { sportLeagueId: stri
             label="Best Buy"
             sublabel={isSnake ? 'Highest points for round picked' : 'Highest points per dollar'}
             entry={bestBuy}
+            pts={effPts(bestBuy)}
+            ptsDollar={effPtsDollar(bestBuy)}
             isSnake={isSnake}
             isFaab={isFaab}
             accentClass="bg-positive"
@@ -187,6 +192,8 @@ function SportSection({ sport, isSnake, isFaab }: { sport: { sportLeagueId: stri
             label="Best FA Pickup"
             sublabel="Most points from waivers"
             entry={bestPickup}
+            pts={effPts(bestPickup)}
+            ptsDollar={effPtsDollar(bestPickup)}
             isSnake={isSnake}
             isFaab={isFaab}
             accentClass="bg-brand"
@@ -197,6 +204,8 @@ function SportSection({ sport, isSnake, isFaab }: { sport: { sportLeagueId: stri
             label="Worst Buy"
             sublabel={isSnake ? 'Lowest points for round picked' : 'Lowest points per dollar'}
             entry={worstBuy}
+            pts={effPts(worstBuy)}
+            ptsDollar={effPtsDollar(worstBuy)}
             isSnake={isSnake}
             isFaab={isFaab}
             accentClass="bg-danger"
@@ -290,13 +299,13 @@ function SportSection({ sport, isSnake, isFaab }: { sport: { sportLeagueId: stri
                       </td>
                     )}
                     <td className="px-4 py-3 text-right font-semibold text-copy tabular-nums whitespace-nowrap">
-                      {entry.points.toFixed(1)}
+                      {effPts(entry).toFixed(1)}
                     </td>
                     {!isSnake && !showWaivers && (
                       <td className="px-4 py-3 text-right tabular-nums whitespace-nowrap">
-                        {entry.pointsPerDollar != null ? (
-                          <span className={entry.pointsPerDollar > (avgPtsDollar ?? 0) ? 'text-positive font-medium' : 'text-copy-3'}>
-                            {entry.pointsPerDollar}
+                        {effPtsDollar(entry) != null ? (
+                          <span className={(effPtsDollar(entry) ?? 0) > (avgPtsDollar ?? 0) ? 'text-positive font-medium' : 'text-copy-3'}>
+                            {effPtsDollar(entry)}
                           </span>
                         ) : (
                           <span className="text-copy-3">—</span>
@@ -329,6 +338,7 @@ export function InsightsTab({ leagueId }: { leagueId: string }) {
   const [data, setData] = useState<InsightsData | null>(null);
   const [loading, setLoading] = useState(true);
   const [selectedSport, setSelectedSport] = useState<string | null>(null);
+  const [withBonuses, setWithBonuses] = useState(true);
 
   useEffect(() => {
     api.get<InsightsData>(`/leagues/${leagueId}/insights`)
@@ -351,30 +361,44 @@ export function InsightsTab({ leagueId }: { leagueId: string }) {
 
   return (
     <div>
-      {/* Sport selector — only shown when there are multiple sports */}
-      {data.sports.length > 1 && (
-        <div className="flex gap-1.5 flex-wrap mb-6">
-          {data.sports.map(s => (
-            <button
-              key={s.sportLeagueId}
-              onClick={() => setSelectedSport(s.sportLeagueId)}
-              className={`px-3.5 py-1.5 rounded-full text-sm font-medium transition-colors ${
-                s.sportLeagueId === activeSport.sportLeagueId
-                  ? 'bg-brand text-white'
-                  : 'bg-field text-copy-3 hover:text-copy-2 hover:bg-field-2'
-              }`}
-            >
-              {SPORT_LABEL[s.sportLeagueId] ?? s.sportLeagueId.toUpperCase()}
-            </button>
-          ))}
-        </div>
-      )}
+      {/* Top bar: sport selector + bonus toggle */}
+      <div className="flex items-center justify-between gap-3 flex-wrap mb-6">
+        {data.sports.length > 1 ? (
+          <div className="flex gap-1.5 flex-wrap">
+            {data.sports.map(s => (
+              <button
+                key={s.sportLeagueId}
+                onClick={() => setSelectedSport(s.sportLeagueId)}
+                className={`px-3.5 py-1.5 rounded-full text-sm font-medium transition-colors ${
+                  s.sportLeagueId === activeSport.sportLeagueId
+                    ? 'bg-brand text-white'
+                    : 'bg-field text-copy-3 hover:text-copy-2 hover:bg-field-2'
+                }`}
+              >
+                {SPORT_LABEL[s.sportLeagueId] ?? s.sportLeagueId.toUpperCase()}
+              </button>
+            ))}
+          </div>
+        ) : <div />}
+
+        {/* Bonus points toggle */}
+        <button
+          onClick={() => setWithBonuses(v => !v)}
+          className="flex items-center gap-2 text-xs text-copy-3 hover:text-copy-2 transition-colors flex-shrink-0"
+        >
+          <span>Incl. bonuses</span>
+          <span className={`relative inline-flex h-5 w-9 flex-shrink-0 rounded-full border-2 border-transparent transition-colors ${withBonuses ? 'bg-brand' : 'bg-field-2'}`}>
+            <span className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${withBonuses ? 'translate-x-4' : 'translate-x-0'}`} />
+          </span>
+        </button>
+      </div>
 
       <SportSection
         key={activeSport.sportLeagueId}
         sport={activeSport}
         isSnake={data.isSnake}
         isFaab={data.isFaab}
+        withBonuses={withBonuses}
       />
     </div>
   );
