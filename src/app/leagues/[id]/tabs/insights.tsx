@@ -3,6 +3,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { api } from '@/lib/api';
 import { Spinner } from '../_components';
+import { useTeamProfile } from '@/context/TeamProfileContext';
 import type { InsightsData, InsightEntry } from '../_types';
 
 const SPORT_LABEL: Record<string, string> = {
@@ -53,14 +54,15 @@ interface HighlightCardProps {
   isSnake: boolean;
   isFaab: boolean;
   accentClass: string;
+  onOpen: () => void;
 }
 
-function HighlightCard({ label, sublabel, entry, pts, ptsDollar, isSnake, isFaab, accentClass }: HighlightCardProps) {
+function HighlightCard({ label, sublabel, entry, pts, ptsDollar, isSnake, isFaab, accentClass, onOpen }: HighlightCardProps) {
   const owner = entry.currentOwnerName ?? entry.originalOwnerName;
   const dropped = !entry.currentOwnerId;
 
   return (
-    <div className={`bg-card border border-line rounded-2xl p-4 flex flex-col gap-3 relative overflow-hidden`}>
+    <div onClick={onOpen} className={`bg-card border border-line rounded-2xl p-4 flex flex-col gap-3 relative overflow-hidden cursor-pointer hover:border-line-2 transition-colors`}>
       <div className={`absolute top-0 left-0 w-1 h-full rounded-l-2xl ${accentClass}`} />
       <div className="pl-2">
         <p className="text-[10px] font-semibold uppercase tracking-widest text-copy-3">{label}</p>
@@ -117,7 +119,8 @@ function HighlightCard({ label, sublabel, entry, pts, ptsDollar, isSnake, isFaab
   );
 }
 
-function SportSection({ sport, isSnake, isFaab, withBonuses }: { sport: { sportLeagueId: string; entries: InsightEntry[] }; isSnake: boolean; isFaab: boolean; withBonuses: boolean }) {
+function SportSection({ sport, isSnake, isFaab, withBonuses, leagueId }: { sport: { sportLeagueId: string; entries: InsightEntry[] }; isSnake: boolean; isFaab: boolean; withBonuses: boolean; leagueId: string }) {
+  const { openProfile } = useTeamProfile();
   const minGames = MIN_GAMES[sport.sportLeagueId] ?? 3;
 
   const effPts = (e: InsightEntry) => e.points + (withBonuses ? e.bonusPoints : 0);
@@ -153,6 +156,20 @@ function SportSection({ sport, isSnake, isFaab, withBonuses }: { sport: { sportL
     const vals = eligible.map(e => effPtsDollar(e) ?? 0);
     return Math.round(vals.reduce((a, b) => a + b, 0) / vals.length * 10) / 10;
   }, [eligible, withBonuses]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const openEntry = (e: InsightEntry) => openProfile({
+    teamId: e.teamId,
+    leagueId,
+    name: e.teamName,
+    logoUrl: e.logoUrl,
+    sportLeagueId: e.sportLeagueId,
+    wins: e.wins,
+    draws: e.draws,
+    losses: e.losses,
+    points: effPts(e),
+    draftPrice: e.price,
+    ownerDisplayName: e.currentOwnerName ?? e.originalOwnerName ?? undefined,
+  });
 
   const [sortBy, setSortBy] = useState<'pts' | 'price' | 'value'>('pts');
   const [showWaivers, setShowWaivers] = useState(false);
@@ -196,6 +213,7 @@ function SportSection({ sport, isSnake, isFaab, withBonuses }: { sport: { sportL
             isSnake={isSnake}
             isFaab={isFaab}
             accentClass="bg-positive"
+            onOpen={() => openEntry(bestBuy)}
           />
         )}
         {bestPickup && (
@@ -208,6 +226,7 @@ function SportSection({ sport, isSnake, isFaab, withBonuses }: { sport: { sportL
             isSnake={isSnake}
             isFaab={isFaab}
             accentClass="bg-brand"
+            onOpen={() => openEntry(bestPickup)}
           />
         )}
         {worstBuy && worstBuy.teamId !== bestBuy?.teamId && (
@@ -220,6 +239,7 @@ function SportSection({ sport, isSnake, isFaab, withBonuses }: { sport: { sportL
             isSnake={isSnake}
             isFaab={isFaab}
             accentClass="bg-danger"
+            onOpen={() => openEntry(worstBuy)}
           />
         )}
       </div>
@@ -279,7 +299,7 @@ function SportSection({ sport, isSnake, isFaab, withBonuses }: { sport: { sportL
               {displayEntries.map(entry => {
                 const dropped = !entry.currentOwnerId;
                 return (
-                  <tr key={entry.teamId} className={`hover:bg-field/50 transition-colors ${dropped ? 'opacity-60' : ''}`}>
+                  <tr key={entry.teamId} onClick={() => openEntry(entry)} className={`hover:bg-field/50 transition-colors cursor-pointer ${dropped ? 'opacity-60' : ''}`}>
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-2.5 min-w-0">
                         <TeamLogo logoUrl={entry.logoUrl} name={entry.teamName} size={7} />
@@ -410,6 +430,7 @@ export function InsightsTab({ leagueId }: { leagueId: string }) {
         isSnake={data.isSnake}
         isFaab={data.isFaab}
         withBonuses={withBonuses}
+        leagueId={leagueId}
       />
     </div>
   );
