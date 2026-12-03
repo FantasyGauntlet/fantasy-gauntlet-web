@@ -393,7 +393,7 @@ export default function DashboardPage() {
         // Collect hot teams for this league
         const hotIds = new Set<string>();
         for (const tb of mine.teamBreakdown ?? []) {
-          if (tb.seasonActive === false) continue;
+          if (tb.seasonActive !== true) continue;
           if (tb.formTag === 'hot') {
             hotIds.add(tb.teamId);
             allCards.push({ teamId: tb.teamId, teamName: tb.teamName, sport: tb.sport, points: tb.points, logoUrl: tb.logoUrl ?? null, label: 'hot', leagueName, leagueId: r.leagueId });
