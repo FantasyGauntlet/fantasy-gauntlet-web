@@ -148,5 +148,43 @@ export interface ScoreboardGame {
   awayTeamId: string; awayName: string; awayShortName: string; awayLogo: string | null; awayScore: string | null;
 }
 
-export type Tab = 'standings' | 'roster' | 'waivers' | 'transaction-counter' | 'auction-summary' | 'home' | 'history' | 'rules' | 'activity' | 'commissioner' | 'user-management' | 'games';
-export const VALID_TABS: Tab[] = ['standings', 'roster', 'waivers', 'transaction-counter', 'auction-summary', 'home', 'history', 'rules', 'activity', 'commissioner', 'user-management', 'games'];
+export type Tab = 'standings' | 'roster' | 'waivers' | 'transaction-counter' | 'auction-summary' | 'home' | 'history' | 'rules' | 'activity' | 'commissioner' | 'user-management' | 'games' | 'insights';
+export const VALID_TABS: Tab[] = ['standings', 'roster', 'waivers', 'transaction-counter', 'auction-summary', 'home', 'history', 'rules', 'activity', 'commissioner', 'user-management', 'games', 'insights'];
+
+export interface InsightEntry {
+  teamId: string;
+  teamName: string;
+  logoUrl: string | null;
+  sportLeagueId: string;
+  acquisitionType: 'auction' | 'draft' | 'waiver';
+  originalOwnerId: string;
+  originalOwnerName: string;
+  currentOwnerId: string | null;
+  currentOwnerName: string | null;
+  price: number | null;
+  pickIndex: number | null;
+  draftRound: number | null;
+  faabBid: number | null;
+  wins: number;
+  draws: number;
+  losses: number;
+  gamesPlayed: number;
+  points: number;
+  pointsPerDollar: number | null;
+  formTag: 'hot' | 'cold' | null;
+  seasonActive: boolean;
+}
+
+export interface SportInsights {
+  sportLeagueId: string;
+  seasonId: string;
+  entries: InsightEntry[];
+}
+
+export interface InsightsData {
+  isSnake: boolean;
+  isFaab: boolean;
+  startingBudget: number | null;
+  memberCount: number;
+  sports: SportInsights[];
+}

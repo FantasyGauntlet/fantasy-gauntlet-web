@@ -1,0 +1,355 @@
+'use client';
+
+import { useState, useEffect, useMemo } from 'react';
+import { api } from '@/lib/api';
+import { Spinner } from '../_components';
+import type { InsightsData, InsightEntry } from '../_types';
+
+const SPORT_LABEL: Record<string, string> = {
+  nba: 'NBA', nfl: 'NFL', nhl: 'NHL', mlb: 'MLB',
+  'ncaa-football': 'NCAAF', 'ncaa-basketball': 'NCAAB',
+  'premier-league': 'Premier League', ucl: 'UCL', 'world-cup': 'World Cup',
+};
+
+const MIN_GAMES: Record<string, number> = {
+  nba: 15, nhl: 15, mlb: 30,
+  nfl: 3, 'ncaa-football': 3, 'ncaa-basketball': 8,
+  'premier-league': 5, ucl: 2, 'world-cup': 1,
+};
+
+function formBadge(tag: 'hot' | 'cold' | null) {
+  if (tag === 'hot') return <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-warning/15 text-warning">HOT</span>;
+  if (tag === 'cold') return <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-info/15 text-info">COLD</span>;
+  return null;
+}
+
+function TeamLogo({ logoUrl, name, size = 8 }: { logoUrl: string | null; name: string; size?: number }) {
+  const cls = `w-${size} h-${size} rounded-full object-contain flex-shrink-0`;
+  if (logoUrl) return <img src={logoUrl} alt={name} className={cls} />;
+  return (
+    <div className={`w-${size} h-${size} rounded-full bg-field border border-line flex items-center justify-center flex-shrink-0`}>
+      <span className="text-xs font-bold text-copy-3">{name.charAt(0)}</span>
+    </div>
+  );
+}
+
+interface HighlightCardProps {
+  label: string;
+  sublabel: string;
+  entry: InsightEntry;
+  isSnake: boolean;
+  isFaab: boolean;
+  accentClass: string;
+}
+
+function HighlightCard({ label, sublabel, entry, isSnake, isFaab, accentClass }: HighlightCardProps) {
+  const owner = entry.currentOwnerName ?? entry.originalOwnerName;
+  const dropped = !entry.currentOwnerId;
+
+  return (
+    <div className={`bg-card border border-line rounded-2xl p-4 flex flex-col gap-3 relative overflow-hidden`}>
+      <div className={`absolute top-0 left-0 w-1 h-full rounded-l-2xl ${accentClass}`} />
+      <div className="pl-2">
+        <p className="text-[10px] font-semibold uppercase tracking-widest text-copy-3">{label}</p>
+        <p className="text-xs text-copy-3 mt-0.5">{sublabel}</p>
+      </div>
+      <div className="flex items-center gap-3 pl-2">
+        <TeamLogo logoUrl={entry.logoUrl} name={entry.teamName} size={10} />
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <p className="text-sm font-semibold text-copy truncate">{entry.teamName}</p>
+            {formBadge(entry.formTag)}
+          </div>
+          <p className="text-xs text-copy-3 mt-0.5">
+            {dropped
+              ? <span className="text-warning">Dropped by {entry.originalOwnerName}</span>
+              : owner}
+          </p>
+        </div>
+      </div>
+      <div className="flex items-center gap-4 pl-2 flex-wrap">
+        <div>
+          <p className="text-lg font-bold text-copy tabular-nums">{entry.points.toFixed(1)}</p>
+          <p className="text-[10px] text-copy-3">pts this season</p>
+        </div>
+        {entry.acquisitionType !== 'waiver' && (
+          <>
+            {isSnake ? (
+              <div>
+                <p className="text-lg font-bold text-copy tabular-nums">R{entry.draftRound ?? '?'}</p>
+                <p className="text-[10px] text-copy-3">round picked</p>
+              </div>
+            ) : (
+              <div>
+                <p className="text-lg font-bold text-copy tabular-nums">
+                  ${entry.price ?? 0}
+                </p>
+                <p className="text-[10px] text-copy-3">paid at draft</p>
+              </div>
+            )}
+            {!isSnake && entry.pointsPerDollar != null && (
+              <div>
+                <p className="text-lg font-bold text-copy tabular-nums">{entry.pointsPerDollar}</p>
+                <p className="text-[10px] text-copy-3">pts / $</p>
+              </div>
+            )}
+          </>
+        )}
+        {entry.acquisitionType === 'waiver' && isFaab && entry.faabBid != null && (
+          <div>
+            <p className="text-lg font-bold text-copy tabular-nums">${entry.faabBid}</p>
+            <p className="text-[10px] text-copy-3">FAAB bid</p>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function SportSection({ sport, isSnake, isFaab }: { sport: { sportLeagueId: string; entries: InsightEntry[] }; isSnake: boolean; isFaab: boolean }) {
+  const minGames = MIN_GAMES[sport.sportLeagueId] ?? 3;
+  const label = SPORT_LABEL[sport.sportLeagueId] ?? sport.sportLeagueId.toUpperCase();
+
+  const { draftedEntries, waiverEntries, eligible } = useMemo(() => {
+    const drafted = sport.entries.filter(e => e.acquisitionType !== 'waiver');
+    const waiver = sport.entries.filter(e => e.acquisitionType === 'waiver');
+    const elig = drafted.filter(e => e.gamesPlayed >= minGames && (e.price ?? 0) > 0);
+    return { draftedEntries: drafted, waiverEntries: waiver, eligible: elig };
+  }, [sport.entries, minGames]);
+
+  const bestBuy = useMemo(() => eligible.length ? eligible.reduce((a, b) => (b.pointsPerDollar ?? 0) > (a.pointsPerDollar ?? 0) ? b : a) : null, [eligible]);
+  const worstBuy = useMemo(() => eligible.length ? eligible.reduce((a, b) => (b.pointsPerDollar ?? Infinity) < (a.pointsPerDollar ?? Infinity) ? b : a) : null, [eligible]);
+  const bestPickup = useMemo(() => waiverEntries.length ? waiverEntries.reduce((a, b) => b.points > a.points ? b : a) : null, [waiverEntries]);
+
+  const avgPrice = useMemo(() => {
+    const withPrice = draftedEntries.filter(e => (e.price ?? 0) > 0);
+    if (!withPrice.length) return null;
+    return Math.round(withPrice.reduce((s, e) => s + (e.price ?? 0), 0) / withPrice.length * 10) / 10;
+  }, [draftedEntries]);
+
+  const avgPtsDollar = useMemo(() => {
+    if (eligible.length === 0) return null;
+    const vals = eligible.map(e => e.pointsPerDollar ?? 0);
+    return Math.round(vals.reduce((a, b) => a + b, 0) / vals.length * 10) / 10;
+  }, [eligible]);
+
+  const [sortBy, setSortBy] = useState<'pts' | 'price' | 'value' | 'owner'>('pts');
+  const [showWaivers, setShowWaivers] = useState(false);
+
+  const displayEntries = useMemo(() => {
+    const src = showWaivers ? waiverEntries : draftedEntries;
+    return [...src].sort((a, b) => {
+      if (sortBy === 'pts') return b.points - a.points;
+      if (sortBy === 'price') return (b.price ?? b.pickIndex ?? 0) - (a.price ?? a.pickIndex ?? 0);
+      if (sortBy === 'value') return (b.pointsPerDollar ?? 0) - (a.pointsPerDollar ?? 0);
+      if (sortBy === 'owner') return (a.originalOwnerName).localeCompare(b.originalOwnerName);
+      return 0;
+    });
+  }, [showWaivers, draftedEntries, waiverEntries, sortBy]);
+
+  if (!sport.entries.length) return null;
+
+  return (
+    <div className="mb-10">
+      {/* Sport header */}
+      <div className="flex items-center justify-between gap-3 mb-4">
+        <h2 className="text-base font-bold text-copy">{label}</h2>
+        <div className="flex items-center gap-3 text-xs text-copy-3">
+          {avgPrice != null && !isSnake && (
+            <span>Avg price <span className="font-semibold text-copy-2">${avgPrice}</span></span>
+          )}
+          {avgPtsDollar != null && !isSnake && (
+            <span>Avg pts/$ <span className="font-semibold text-copy-2">{avgPtsDollar}</span></span>
+          )}
+        </div>
+      </div>
+
+      {/* Highlight cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 mb-6">
+        {bestBuy && (
+          <HighlightCard
+            label="Best Buy"
+            sublabel={isSnake ? 'Highest points for round picked' : 'Highest points per dollar'}
+            entry={bestBuy}
+            isSnake={isSnake}
+            isFaab={isFaab}
+            accentClass="bg-positive"
+          />
+        )}
+        {bestPickup && (
+          <HighlightCard
+            label="Best FA Pickup"
+            sublabel="Most points from waivers"
+            entry={bestPickup}
+            isSnake={isSnake}
+            isFaab={isFaab}
+            accentClass="bg-brand"
+          />
+        )}
+        {worstBuy && worstBuy.teamId !== bestBuy?.teamId && (
+          <HighlightCard
+            label="Worst Buy"
+            sublabel={isSnake ? 'Lowest points for round picked' : 'Lowest points per dollar'}
+            entry={worstBuy}
+            isSnake={isSnake}
+            isFaab={isFaab}
+            accentClass="bg-danger"
+          />
+        )}
+      </div>
+
+      {/* Toggle + sort */}
+      <div className="flex items-center justify-between gap-3 mb-3 flex-wrap">
+        {waiverEntries.length > 0 && (
+          <div className="flex rounded-lg border border-line overflow-hidden text-xs">
+            <button
+              onClick={() => setShowWaivers(false)}
+              className={`px-3 py-1.5 font-medium transition-colors ${!showWaivers ? 'bg-brand text-white' : 'text-copy-3 hover:text-copy-2 hover:bg-field'}`}
+            >
+              Drafted ({draftedEntries.length})
+            </button>
+            <button
+              onClick={() => setShowWaivers(true)}
+              className={`px-3 py-1.5 font-medium transition-colors ${showWaivers ? 'bg-brand text-white' : 'text-copy-3 hover:text-copy-2 hover:bg-field'}`}
+            >
+              Waivers ({waiverEntries.length})
+            </button>
+          </div>
+        )}
+        <div className="flex items-center gap-1.5 ml-auto">
+          <span className="text-xs text-copy-3">Sort:</span>
+          {(['pts', ...(!isSnake && !showWaivers ? ['value'] : []), ...(!showWaivers ? ['price'] : []), 'owner'] as ('pts' | 'price' | 'value' | 'owner')[]).map(s => (
+            <button
+              key={s}
+              onClick={() => setSortBy(s)}
+              className={`text-xs px-2.5 py-1 rounded-lg transition-colors ${sortBy === s ? 'bg-brand text-white font-medium' : 'text-copy-3 hover:text-copy-2 bg-field'}`}
+            >
+              {s === 'pts' ? 'Points' : s === 'value' ? 'Pts/$' : s === 'price' ? (isSnake ? 'Round' : 'Price') : 'Owner'}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Team table */}
+      <div className="bg-card border border-line rounded-2xl overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-line">
+                <th className="text-left px-4 py-2.5 text-xs font-medium text-copy-3 w-full">Team</th>
+                <th className="text-left px-4 py-2.5 text-xs font-medium text-copy-3 whitespace-nowrap">Owner</th>
+                {!showWaivers && (
+                  isSnake
+                    ? <th className="text-right px-4 py-2.5 text-xs font-medium text-copy-3">Round</th>
+                    : <th className="text-right px-4 py-2.5 text-xs font-medium text-copy-3">Price</th>
+                )}
+                {showWaivers && isFaab && <th className="text-right px-4 py-2.5 text-xs font-medium text-copy-3">FAAB</th>}
+                <th className="text-right px-4 py-2.5 text-xs font-medium text-copy-3">Pts</th>
+                {!isSnake && !showWaivers && <th className="text-right px-4 py-2.5 text-xs font-medium text-copy-3">Pts/$</th>}
+                <th className="text-right px-4 py-2.5 text-xs font-medium text-copy-3">W-L</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {displayEntries.map(entry => {
+                const dropped = !entry.currentOwnerId;
+                return (
+                  <tr key={entry.teamId} className={`hover:bg-field/50 transition-colors ${dropped ? 'opacity-60' : ''}`}>
+                    <td className="px-4 py-3">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <TeamLogo logoUrl={entry.logoUrl} name={entry.teamName} size={7} />
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="font-medium text-copy truncate">{entry.teamName}</span>
+                            {formBadge(entry.formTag)}
+                            {dropped && <span className="text-[10px] text-copy-3 italic">dropped</span>}
+                          </div>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-4 py-3 text-copy-2 text-xs whitespace-nowrap">
+                      {dropped ? (
+                        <span className="text-warning">{entry.originalOwnerName}</span>
+                      ) : (
+                        entry.currentOwnerName ?? entry.originalOwnerName
+                      )}
+                    </td>
+                    {!showWaivers && (
+                      isSnake
+                        ? <td className="px-4 py-3 text-right text-copy-2 tabular-nums whitespace-nowrap">R{entry.draftRound ?? '?'}</td>
+                        : <td className="px-4 py-3 text-right text-copy-2 tabular-nums whitespace-nowrap">${entry.price ?? 0}</td>
+                    )}
+                    {showWaivers && isFaab && (
+                      <td className="px-4 py-3 text-right text-copy-2 tabular-nums whitespace-nowrap">
+                        {entry.faabBid != null ? `$${entry.faabBid}` : '—'}
+                      </td>
+                    )}
+                    <td className="px-4 py-3 text-right font-semibold text-copy tabular-nums whitespace-nowrap">
+                      {entry.points.toFixed(1)}
+                    </td>
+                    {!isSnake && !showWaivers && (
+                      <td className="px-4 py-3 text-right tabular-nums whitespace-nowrap">
+                        {entry.pointsPerDollar != null ? (
+                          <span className={entry.pointsPerDollar > (avgPtsDollar ?? 0) ? 'text-positive font-medium' : 'text-copy-3'}>
+                            {entry.pointsPerDollar}
+                          </span>
+                        ) : (
+                          <span className="text-copy-3">—</span>
+                        )}
+                      </td>
+                    )}
+                    <td className="px-4 py-3 text-right text-copy-3 tabular-nums whitespace-nowrap text-xs">
+                      {entry.wins}-{entry.losses}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        {displayEntries.length === 0 && (
+          <p className="px-4 py-6 text-sm text-copy-3 text-center">No data yet</p>
+        )}
+      </div>
+      {eligible.length < draftedEntries.length && !isSnake && !showWaivers && (
+        <p className="text-xs text-copy-3 mt-2 text-right">
+          Best/worst buy excludes teams with fewer than {minGames} games played
+        </p>
+      )}
+    </div>
+  );
+}
+
+export function InsightsTab({ leagueId }: { leagueId: string }) {
+  const [data, setData] = useState<InsightsData | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    api.get<InsightsData>(`/leagues/${leagueId}/insights`)
+      .then(setData)
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  }, [leagueId]);
+
+  if (loading) return (
+    <div className="flex justify-center py-16"><Spinner /></div>
+  );
+
+  if (!data || !data.sports.length) return (
+    <div className="text-center py-16">
+      <p className="text-copy-3 text-sm">No draft data yet. Insights appear after the auction or draft completes.</p>
+    </div>
+  );
+
+  return (
+    <div>
+      {data.sports.map(sport => (
+        <SportSection
+          key={sport.sportLeagueId}
+          sport={sport}
+          isSnake={data.isSnake}
+          isFaab={data.isFaab}
+        />
+      ))}
+    </div>
+  );
+}

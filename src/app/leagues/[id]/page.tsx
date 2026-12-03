@@ -20,6 +20,7 @@ import { RecentActivityTab } from './tabs/recent-activity';
 import { CommissionerTab } from './tabs/commissioner';
 import { UserManagementTab } from './tabs/user-management';
 import { GameCenterTab } from './tabs/game-center';
+import { InsightsTab } from './tabs/insights';
 
 export default function LeaguePage() {
   const { id } = useParams<{ id: string }>();
@@ -331,6 +332,19 @@ export default function LeaguePage() {
             {t.charAt(0).toUpperCase() + t.slice(1)}
           </button>
         ))}
+
+        {(league.state === 'active' || league.state === 'completed') && (
+          <button
+            onClick={() => switchTab('insights')}
+            className={`px-2.5 sm:px-4 py-2 sm:py-2.5 text-xs sm:text-sm font-medium transition-colors -mb-px border-b-2 ${
+              tab === 'insights'
+                ? 'border-brand text-brand'
+                : 'border-transparent text-copy-3 hover:text-copy-2 hover:border-line-2'
+            }`}
+          >
+            Insights
+          </button>
+        )}
 
         {/* Teams dropdown trigger */}
         <div className="relative -mb-px">
@@ -717,6 +731,11 @@ export default function LeaguePage() {
       {mountedTabs.has('user-management') && isCommissioner && (
         <div className={tab !== 'user-management' ? 'hidden' : ''}>
           <UserManagementTab leagueId={id} league={league} fantasyTeams={fantasyTeams} members={members} />
+        </div>
+      )}
+      {mountedTabs.has('insights') && (
+        <div className={tab !== 'insights' ? 'hidden' : ''}>
+          <InsightsTab leagueId={id} />
         </div>
       )}
       {mountedTabs.has('commissioner') && isCommissioner && (
