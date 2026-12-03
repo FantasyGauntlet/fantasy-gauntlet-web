@@ -41,7 +41,6 @@ export default function NavBar() {
 
   const staticLinks = [
     { href: '/dashboard', label: 'Dashboard' },
-    { href: '/overview',  label: 'Overview' },
     { href: '/leagues',   label: 'Public' },
     { href: '/settings',  label: 'Settings' },
   ];
