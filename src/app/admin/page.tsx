@@ -29,6 +29,7 @@ const SYNCS = [
   { key: 'logos',        label: 'Sync Logos',               endpoint: '/admin/sync-logos' },
   { key: 'schedule',     label: 'Sync Schedule',            endpoint: '/admin/ingestion/schedule' },
   { key: 'records',      label: 'Sync Records',             endpoint: '/admin/ingestion/records' },
+  { key: 'recalculate',  label: 'Recalculate Scoring',      endpoint: '/admin/ingestion/recalculate-scoring' },
 ];
 
 type Tab = 'sync' | 'bonus' | 'preset' | 'deadlines' | 'leagues' | 'elimination' | 'users' | 'season-dates' | 'pricing' | 'odds' | 'announcements';
@@ -147,6 +148,29 @@ export default function AdminPage() {
 
   // ── Data Sync ──────────────────────────────────────────────────────────────
   const [results, setResults] = useState<Record<string, SyncResult>>({});
+
+  // ── NCAAF Debug ───────────────────────────────────────────────────────────
+  const [ncaafDebugTeam, setNcaafDebugTeam] = useState('Boise State');
+  const [ncaafDebugSeason, setNcaafDebugSeason] = useState('2026-2027');
+  const [ncaafDebugResult, setNcaafDebugResult] = useState<any>(null);
+  const [ncaafDebugLoading, setNcaafDebugLoading] = useState(false);
+  const [ncaafDebugError, setNcaafDebugError] = useState<string | null>(null);
+
+  async function runNcaafDebug() {
+    setNcaafDebugLoading(true);
+    setNcaafDebugError(null);
+    setNcaafDebugResult(null);
+    try {
+      const params = new URLSearchParams({ season: ncaafDebugSeason, _t: String(Date.now()) });
+      if (ncaafDebugTeam) params.set('team', ncaafDebugTeam);
+      const result = await api.get<any>(`/admin/ingestion/ncaaf-debug?${params}`);
+      setNcaafDebugResult(result);
+    } catch (e: unknown) {
+      setNcaafDebugError(e instanceof Error ? e.message : 'Failed');
+    } finally {
+      setNcaafDebugLoading(false);
+    }
+  }
 
   async function runSync(key: string, label: string, endpoint: string) {
     setResults(r => ({ ...r, [key]: { label, status: 'loading', message: 'Running...' } }));
@@ -1104,6 +1128,67 @@ export default function AdminPage() {
                   );
                 })}
               </div>
+            </div>
+
+            {/* NCAAF debug — compares ESPN standings vs Firestore fixture records */}
+            <div className="bg-card border border-line rounded-2xl p-5">
+              <h2 className="text-sm font-semibold text-copy mb-1">Debug NCAAF Records</h2>
+              <p className="text-xs text-copy-3 mb-4">Compare ESPN standings vs Firestore fixtures for a team to diagnose record mismatches.</p>
+              <div className="flex gap-2 mb-3 flex-wrap">
+                <input
+                  value={ncaafDebugTeam}
+                  onChange={e => setNcaafDebugTeam(e.target.value)}
+                  placeholder="Team name (e.g. Boise State)"
+                  className={`flex-1 min-w-[160px] ${inputCls}`}
+                />
+                <input
+                  value={ncaafDebugSeason}
+                  onChange={e => setNcaafDebugSeason(e.target.value)}
+                  placeholder="Season (e.g. 2026-2027)"
+                  className={`w-32 ${inputCls}`}
+                />
+                <button
+                  onClick={runNcaafDebug}
+                  disabled={ncaafDebugLoading}
+                  className="flex items-center gap-1.5 bg-brand hover:bg-brand-2 text-white text-xs font-semibold px-4 py-2 rounded-xl disabled:opacity-50 transition-colors whitespace-nowrap"
+                >
+                  {ncaafDebugLoading ? <Spinner /> : null}
+                  {ncaafDebugLoading ? 'Loading...' : 'Debug'}
+                </button>
+              </div>
+              {ncaafDebugError && <p className="text-xs text-danger mb-3">{ncaafDebugError}</p>}
+              {ncaafDebugResult && (
+                <div className="space-y-3">
+                  <p className="text-xs text-copy-3">Season: <span className="text-copy font-mono">{ncaafDebugResult.season}</span></p>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <p className="text-xs font-semibold text-copy mb-1.5">ESPN standings ({ncaafDebugResult.espn?.count ?? 0} teams)</p>
+                      {(ncaafDebugResult.espn?.sample ?? []).length === 0
+                        ? <p className="text-xs text-copy-3 italic">No matching team</p>
+                        : (ncaafDebugResult.espn?.sample ?? []).map((r: any) => (
+                          <div key={r.teamId} className="text-xs py-1 border-b border-line/50">
+                            <span className="text-copy font-medium">{r.teamName}</span>
+                            <span className="text-copy-3 ml-2">{r.wins}W-{r.draws}D-{r.losses}L</span>
+                          </div>
+                        ))
+                      }
+                    </div>
+                    <div>
+                      <p className="text-xs font-semibold text-copy mb-1.5">Firestore fixtures ({ncaafDebugResult.fixtures?.count ?? 0} teams)</p>
+                      {(ncaafDebugResult.fixtures?.sample ?? []).length === 0
+                        ? <p className="text-xs text-copy-3 italic">No matching team</p>
+                        : (ncaafDebugResult.fixtures?.sample ?? []).map((r: any) => (
+                          <div key={r.teamId} className="text-xs py-1 border-b border-line/50">
+                            <span className="text-copy font-medium">{r.teamName}</span>
+                            <span className="text-copy-3 ml-2">{r.wins}W-{r.draws}D-{r.losses}L</span>
+                            <span className="text-copy-3 font-mono text-[10px] ml-1 opacity-60">{r.teamId}</span>
+                          </div>
+                        ))
+                      }
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Per-sport team sync — useful for refreshing a single league's roster mid-season */}
