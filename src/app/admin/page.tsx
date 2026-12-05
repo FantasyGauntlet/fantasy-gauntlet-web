@@ -175,8 +175,11 @@ export default function AdminPage() {
   async function runSync(key: string, label: string, endpoint: string) {
     setResults(r => ({ ...r, [key]: { label, status: 'loading', message: 'Running...' } }));
     try {
-      const res = await api.post<{ synced?: number; message?: string }>(endpoint);
-      setResults(r => ({ ...r, [key]: { label, status: 'success', message: res.message ?? `Synced ${res.synced ?? ''}` } }));
+      const res = await api.post<{ synced?: number; message?: string; anyChanged?: boolean; activeLeagues?: number; leagueResults?: Record<string, string> }>(endpoint);
+      const detail = res.activeLeagues !== undefined
+        ? `${res.anyChanged ? 'records changed' : 'no record changes'} · ${res.activeLeagues} leagues · ${Object.values(res.leagueResults ?? {}).filter(v => v !== 'ok').length === 0 ? 'all ok' : Object.entries(res.leagueResults ?? {}).filter(([,v]) => v !== 'ok').map(([id, err]) => `${id}: ${err}`).join(', ')}`
+        : (res.message ?? `Synced ${res.synced ?? ''}`);
+      setResults(r => ({ ...r, [key]: { label, status: 'success', message: detail } }));
     } catch (e: unknown) {
       setResults(r => ({ ...r, [key]: { label, status: 'error', message: e instanceof Error ? e.message : 'Failed' } }));
     }
