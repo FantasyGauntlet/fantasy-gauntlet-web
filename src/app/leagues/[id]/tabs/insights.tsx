@@ -12,6 +12,12 @@ const SPORT_LABEL: Record<string, string> = {
   'premier-league': 'Premier League', ucl: 'UCL', 'world-cup': 'World Cup',
 };
 
+function median(arr: number[]): number {
+  const sorted = [...arr].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 !== 0 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
 const MIN_GAMES: Record<string, number> = {
   nba: 15, nhl: 15, mlb: 30,
   nfl: 3, 'ncaa-football': 3, 'ncaa-basketball': 8,
@@ -150,13 +156,13 @@ function SportSection({ sport, isSnake, isFaab, withBonuses, leagueId }: { sport
   const avgPrice = useMemo(() => {
     const withPrice = draftedEntries.filter(e => (e.price ?? 0) > 0);
     if (!withPrice.length) return null;
-    return Math.round(withPrice.reduce((s, e) => s + (e.price ?? 0), 0) / withPrice.length * 10) / 10;
+    return Math.round(median(withPrice.map(e => e.price ?? 0)) * 10) / 10;
   }, [draftedEntries]);
 
   const avgPtsDollar = useMemo(() => {
     if (eligible.length === 0) return null;
     const vals = eligible.map(e => effPtsDollar(e) ?? 0);
-    return Math.round(vals.reduce((a, b) => a + b, 0) / vals.length * 10) / 10;
+    return Math.round(median(vals) * 10) / 10;
   }, [eligible, withBonuses]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const openEntry = (e: InsightEntry) => openProfile({
@@ -215,10 +221,10 @@ function SportSection({ sport, isSnake, isFaab, withBonuses, leagueId }: { sport
       {(!isSnake && (avgPrice != null || avgPtsDollar != null)) && (
         <div className="flex items-center gap-4 mb-4 text-xs text-copy-3">
           {avgPrice != null && (
-            <span>League avg price <span className="font-semibold text-copy-2">${avgPrice}</span></span>
+            <span>League median price <span className="font-semibold text-copy-2">${avgPrice}</span></span>
           )}
           {avgPtsDollar != null && (
-            <span>League avg pts/$ <span className="font-semibold text-copy-2">{avgPtsDollar}</span></span>
+            <span>League median pts/$ <span className="font-semibold text-copy-2">{avgPtsDollar}</span></span>
           )}
         </div>
       )}
@@ -464,7 +470,7 @@ function AllSportsSection({ data, withBonuses, leagueId }: { data: InsightsData;
   const avgPtsDollar = useMemo(() => {
     if (!eligible.length || data.isSnake) return null;
     const vals = eligible.map(e => effPtsDollar(e) ?? 0);
-    return Math.round(vals.reduce((a, b) => a + b, 0) / vals.length * 10) / 10;
+    return Math.round(median(vals) * 10) / 10;
   }, [eligible, withBonuses]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const ownerRankings = useMemo(() => {
