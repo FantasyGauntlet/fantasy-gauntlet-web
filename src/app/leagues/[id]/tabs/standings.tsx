@@ -432,13 +432,11 @@ function StandingsTab({ leagueId, userId, fantasyTeams: fantasyTeamsProp, topZon
                 return (
                   <div key={h.weekOf} className="flex items-center justify-between text-xs">
                     <span className="text-copy-3">{formatWeekOf(h.weekOf)}</span>
-                    <div className="flex items-center gap-1.5">
-                      <span className="font-semibold text-copy">#{rank}</span>
-                      {diff != null && diff !== 0 && (
-                        <span className={`font-bold ${diff > 0 ? 'text-positive' : 'text-danger'}`}>
-                          {diff > 0 ? `↑${diff}` : `↓${Math.abs(diff)}`}
-                        </span>
-                      )}
+                    <div className="flex items-center">
+                      <span className="font-semibold text-copy w-7 text-right">#{rank}</span>
+                      <span className={`w-8 text-left pl-1 font-bold text-xs ${diff != null && diff > 0 ? 'text-positive' : 'text-danger'}`}>
+                        {diff != null && diff !== 0 ? (diff > 0 ? `↑${diff}` : `↓${Math.abs(diff)}`) : ''}
+                      </span>
                     </div>
                   </div>
                 );
