@@ -29,6 +29,7 @@ const SYNCS = [
   { key: 'logos',        label: 'Sync Logos',               endpoint: '/admin/sync-logos' },
   { key: 'schedule',     label: 'Sync Schedule',            endpoint: '/admin/ingestion/schedule' },
   { key: 'records',      label: 'Sync Records',             endpoint: '/admin/ingestion/records' },
+  { key: 'records-force', label: 'Force Sync Records',      endpoint: '/admin/ingestion/records/force' },
   { key: 'recalculate',  label: 'Recalculate Scoring',      endpoint: '/admin/ingestion/recalculate-scoring' },
 ];
 
