@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "628619742883",
+    "project_id": "fantasy-gauntlet-ea8a8",
+    "storage_bucket": "fantasy-gauntlet-ea8a8.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:628619742883:android:bc29d25204264f82fd3916",
+        "android_client_info": {
+          "package_name": "com.fantasygauntlet.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "628619742883-l6kr65ptqsm2uejej5aege2v7me8ob42.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAko85yjC4w5VfQ2k9WL7Y9qDgeB6QdSjI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "628619742883-l6kr65ptqsm2uejej5aege2v7me8ob42.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
