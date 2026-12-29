@@ -8,6 +8,7 @@ import { ToastProvider } from "@/context/ToastContext";
 import { TeamProfileModal } from "@/components/TeamProfileModal";
 import { BottomNav } from "@/components/BottomNav";
 import { CommandPalette } from "@/components/CommandPalette";
+import { CapacitorInit } from "@/components/CapacitorInit";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
@@ -35,6 +36,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
                 <TeamProfileModal />
                 <BottomNav />
                 <CommandPalette />
+                <CapacitorInit />
               </ToastProvider>
             </TeamProfileProvider>
           </ThemeProvider>
