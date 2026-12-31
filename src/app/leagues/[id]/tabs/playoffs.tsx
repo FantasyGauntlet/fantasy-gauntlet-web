@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { useParams } from 'next/navigation';
 import { Spinner, formatLeagueName } from '../_components';
 
 const BASE = 'https://fantasy-gauntlet-backend-production.up.railway.app/api/v1';
@@ -13,115 +14,178 @@ const ROUND_LABELS: Record<string, string> = {
   champion: 'Champion',
 };
 
-const ROUND_BONUS: Record<string, number> = {
-  qf: 10,
-  sf: 15,
-  final: 25,
-  champion: 50,
-};
-
+const ROUND_BONUS: Record<string, number> = { qf: 10, sf: 15, final: 25, champion: 50 };
 const ROUND_KEYS = ['r16', 'qf', 'sf', 'final', 'champion'] as const;
 type RoundKey = typeof ROUND_KEYS[number];
-
 const ROUND_SLOTS: Record<RoundKey, number> = { r16: 16, qf: 8, sf: 4, final: 2, champion: 1 };
-const BASE_H = 44; // px per R16 slot, doubles each round
+const BASE_H = 44;
 
 interface ConferenceSplit {
-  topLabel: string;
-  topAbbr: string;
-  topColor: string;
-  topBg: string;
-  bottomLabel: string;
-  bottomAbbr: string;
-  bottomColor: string;
-  bottomBg: string;
+  topLabel: string; topAbbr: string; topColor: string; topBg: string;
+  bottomLabel: string; bottomAbbr: string; bottomColor: string; bottomBg: string;
 }
 
+// All conference colors are chosen for readability on dark backgrounds
 const CONFERENCE_SPLITS: Partial<Record<string, ConferenceSplit>> = {
   nfl: {
     topLabel: 'AFC', topAbbr: 'AFC',
-    topColor: '#E31837', topBg: 'rgba(227,24,55,0.07)',
+    topColor: '#F05252', topBg: 'rgba(240,82,82,0.07)',
     bottomLabel: 'NFC', bottomAbbr: 'NFC',
-    bottomColor: '#013369', bottomBg: 'rgba(1,51,105,0.07)',
+    bottomColor: '#4A90E2', bottomBg: 'rgba(74,144,226,0.07)',
   },
   mlb: {
     topLabel: 'American League', topAbbr: 'AL',
-    topColor: '#C41230', topBg: 'rgba(196,18,48,0.07)',
+    topColor: '#F05252', topBg: 'rgba(240,82,82,0.07)',
     bottomLabel: 'National League', bottomAbbr: 'NL',
-    bottomColor: '#002D72', bottomBg: 'rgba(0,45,114,0.07)',
+    bottomColor: '#4A90E2', bottomBg: 'rgba(74,144,226,0.07)',
   },
   nba: {
     topLabel: 'Eastern Conference', topAbbr: 'East',
-    topColor: '#CE1141', topBg: 'rgba(206,17,65,0.07)',
+    topColor: '#F05252', topBg: 'rgba(240,82,82,0.07)',
     bottomLabel: 'Western Conference', bottomAbbr: 'West',
-    bottomColor: '#1D428A', bottomBg: 'rgba(29,66,138,0.07)',
+    bottomColor: '#4A90E2', bottomBg: 'rgba(74,144,226,0.07)',
   },
   nhl: {
     topLabel: 'Eastern Conference', topAbbr: 'East',
-    topColor: '#0038A8', topBg: 'rgba(0,56,168,0.07)',
+    topColor: '#4A90E2', topBg: 'rgba(74,144,226,0.07)',
     bottomLabel: 'Western Conference', bottomAbbr: 'West',
-    bottomColor: '#008000', bottomBg: 'rgba(0,128,0,0.07)',
+    bottomColor: '#4CAF50', bottomBg: 'rgba(76,175,80,0.07)',
   },
 };
 
 interface BracketDoc {
-  id: string;
-  sportKey: string;
-  seasonId: string;
-  rounds: Record<RoundKey, string[]>;
-  updatedAt: string;
+  id: string; sportKey: string; seasonId: string;
+  rounds: Record<RoundKey, string[]>; updatedAt: string;
+}
+interface TeamInfo { id: string; name: string; shortName: string; logoUrl: string | null; }
+interface MemberInfo { userId: string; displayName: string; }
+
+function bonusForRound(roundKey: RoundKey): number {
+  let total = 0;
+  const idx = ROUND_KEYS.indexOf(roundKey);
+  for (let i = 1; i <= idx; i++) total += ROUND_BONUS[ROUND_KEYS[i]] ?? 0;
+  return total;
 }
 
-interface TeamInfo { id: string; name: string; shortName: string; logoUrl: string | null; }
+// ─── Team popup modal ────────────────────────────────────────────────────────
 
-const BRACKET_SPORTS = [
-  'ucl', 'nfl', 'nba', 'nhl', 'mlb', 'ncaa-football', 'ncaa-basketball',
-];
-
-function TeamCard({ teamId, teams, roundKey, isChampion }: {
+function TeamModal({ teamId, teams, bracket, member, onClose }: {
   teamId: string;
   teams: Record<string, TeamInfo>;
-  roundKey: RoundKey;
-  isChampion?: boolean;
+  bracket: BracketDoc;
+  member: MemberInfo | undefined;
+  onClose: () => void;
 }) {
   const team = teams[teamId];
-  const bonusEarned = (() => {
-    let total = 0;
-    const idx = ROUND_KEYS.indexOf(roundKey);
-    for (let i = 1; i <= idx; i++) {
-      total += ROUND_BONUS[ROUND_KEYS[i]] ?? 0;
-    }
-    return total;
-  })();
+
+  // Find the furthest round this team reached
+  const bestRound = [...ROUND_KEYS].reverse().find(rk =>
+    bracket.rounds[rk]?.includes(teamId)
+  ) ?? 'r16';
+
+  const totalBonus = bonusForRound(bestRound);
+
+  const progression = ROUND_KEYS.filter((rk, i) => {
+    if (i === 0) return bracket.rounds[rk]?.includes(teamId);
+    return bracket.rounds[rk]?.includes(teamId);
+  });
+
+  return (
+    <div
+      style={{ position: 'fixed', inset: 0, zIndex: 1000, background: 'rgba(0,0,0,0.65)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}
+      onClick={onClose}
+    >
+      <div
+        style={{ background: 'var(--color-card, #1e293b)', border: '1px solid var(--color-line, #334155)', borderRadius: 16, padding: 20, width: 300, maxWidth: '100%' }}
+        onClick={e => e.stopPropagation()}
+      >
+        {/* Header */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 16 }}>
+          {team?.logoUrl && (
+            <img src={team.logoUrl} alt="" style={{ width: 40, height: 40, objectFit: 'contain', flexShrink: 0 }} />
+          )}
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--color-copy, #e2e8f0)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              {team?.name ?? teamId}
+            </div>
+            {member && (
+              <div style={{ fontSize: 12, color: 'var(--color-copy-3, #94a3b8)', marginTop: 2 }}>
+                Owned by <span style={{ color: 'var(--color-copy-2, #cbd5e1)', fontWeight: 600 }}>{member.displayName}</span>
+              </div>
+            )}
+          </div>
+          <button
+            onClick={onClose}
+            style={{ background: 'none', border: 'none', color: 'var(--color-copy-3, #94a3b8)', fontSize: 18, cursor: 'pointer', padding: '0 4px', flexShrink: 0 }}
+          >✕</button>
+        </div>
+
+        {/* Bracket progression */}
+        <div style={{ background: 'var(--color-field, #0f172a)', borderRadius: 10, padding: '12px 14px', marginBottom: 14 }}>
+          <div style={{ fontSize: 10, fontWeight: 600, color: 'var(--color-copy-3, #94a3b8)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 8 }}>
+            Bracket Progress
+          </div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+            {ROUND_KEYS.filter(rk => rk !== 'r16').map(rk => {
+              const reached = bracket.rounds[rk]?.includes(teamId);
+              return (
+                <span key={rk} style={{
+                  fontSize: 10, fontWeight: 600, padding: '3px 8px', borderRadius: 20,
+                  background: reached ? 'var(--color-brand-dim, rgba(99,102,241,0.15))' : 'transparent',
+                  color: reached ? 'var(--color-brand, #6366f1)' : 'var(--color-copy-3, #64748b)',
+                  border: reached ? '1px solid var(--color-brand, #6366f1)' : '1px solid transparent',
+                  opacity: reached ? 1 : 0.4,
+                }}>
+                  {ROUND_LABELS[rk]}
+                </span>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Total bonus */}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 14px', background: 'var(--color-field, #0f172a)', borderRadius: 10 }}>
+          <span style={{ fontSize: 13, color: 'var(--color-copy-2, #cbd5e1)' }}>Bracket bonus earned</span>
+          <span style={{ fontSize: 16, fontWeight: 700, color: totalBonus > 0 ? 'var(--color-brand, #6366f1)' : 'var(--color-copy-3, #64748b)' }}>
+            {totalBonus > 0 ? `+${totalBonus} pts` : '—'}
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── Team card ───────────────────────────────────────────────────────────────
+
+function TeamCard({ teamId, teams, roundKey, isChampion, ownerName, onClick }: {
+  teamId: string; teams: Record<string, TeamInfo>;
+  roundKey: RoundKey; isChampion?: boolean;
+  ownerName?: string; onClick?: () => void;
+}) {
+  const team = teams[teamId];
+  const bonusEarned = bonusForRound(roundKey);
 
   if (!teamId) {
     return (
-      <div style={{
-        padding: '5px 10px',
-        borderRadius: 7,
-        border: '1px dashed var(--color-line-2, #334155)',
-        background: 'transparent',
-        opacity: 0.4,
-      }}>
+      <div style={{ padding: '5px 10px', borderRadius: 7, border: '1px dashed var(--color-line-2, #334155)', background: 'transparent', opacity: 0.4 }}>
         <span style={{ fontSize: 11, color: 'var(--color-copy-3, #64748b)' }}>TBD</span>
       </div>
     );
   }
 
   return (
-    <div style={{
-      padding: isChampion ? '10px 14px' : '5px 10px',
-      borderRadius: isChampion ? 10 : 7,
-      border: isChampion
-        ? '2px solid var(--color-brand, #6366f1)'
-        : '1px solid var(--color-line-2, #334155)',
-      background: isChampion
-        ? 'var(--color-brand-dim, rgba(99,102,241,0.12))'
-        : 'var(--color-card, #1e293b)',
-      display: 'flex',
-      alignItems: 'center',
-      gap: 7,
-    }}>
+    <div
+      onClick={onClick}
+      style={{
+        padding: isChampion ? '10px 14px' : '5px 10px',
+        borderRadius: isChampion ? 10 : 7,
+        border: isChampion ? '2px solid var(--color-brand, #6366f1)' : '1px solid var(--color-line-2, #334155)',
+        background: isChampion ? 'var(--color-brand-dim, rgba(99,102,241,0.12))' : 'var(--color-card, #1e293b)',
+        display: 'flex', alignItems: 'center', gap: 7,
+        cursor: onClick ? 'pointer' : 'default',
+        transition: 'opacity 0.1s',
+      }}
+    >
       {team?.logoUrl && (
         <img src={team.logoUrl} alt="" style={{ width: isChampion ? 24 : 18, height: isChampion ? 24 : 18, objectFit: 'contain', borderRadius: 3, flexShrink: 0 }} />
       )}
@@ -129,49 +193,44 @@ function TeamCard({ teamId, teams, roundKey, isChampion }: {
         <div style={{ fontSize: isChampion ? 13 : 11, fontWeight: 600, color: 'var(--color-copy, #e2e8f0)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
           {team?.shortName ?? team?.name ?? teamId}
         </div>
+        {ownerName && (
+          <div style={{ fontSize: 9, color: 'var(--color-copy-3, #64748b)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', marginTop: 1 }}>
+            {ownerName}
+          </div>
+        )}
         {bonusEarned > 0 && (
           <div style={{ fontSize: 10, color: 'var(--color-brand, #6366f1)', fontWeight: 500 }}>
             +{bonusEarned} pts
           </div>
         )}
       </div>
-      {isChampion && (
-        <span style={{ fontSize: 18 }}>🏆</span>
-      )}
+      {isChampion && <span style={{ fontSize: 18 }}>🏆</span>}
     </div>
   );
 }
 
-function BracketView({ bracket, teams, split }: {
-  bracket: BracketDoc;
-  teams: Record<string, TeamInfo>;
+// ─── Bracket view ────────────────────────────────────────────────────────────
+
+function BracketView({ bracket, teams, split, ownerMap, onTeamClick }: {
+  bracket: BracketDoc; teams: Record<string, TeamInfo>;
   split?: ConferenceSplit;
+  ownerMap: Record<string, MemberInfo>;
+  onTeamClick: (teamId: string) => void;
 }) {
   const ARM = 16;
   const COL_W = 192;
-  // Height of the conference label row inserted above each bracket half
   const CONF_H = split ? 22 : 0;
 
   function renderSlot(
-    roundKey: RoundKey,
-    roundIdx: number,
-    idx: number,
-    teamId: string,
-    lineColor: string,
-    slotBg: string | undefined,
-    isLast: boolean,
-    // extend the right arm into an adjacent spacer so the Final arm spans the conf gap
-    armExtendPx = 0,
+    roundKey: RoundKey, roundIdx: number, idx: number,
+    teamId: string, lineColor: string, slotBg: string | undefined,
+    isLast: boolean, armExtendPx = 0,
   ) {
     const slotH = BASE_H * Math.pow(2, roundIdx);
     const isTopOfPair = idx % 2 === 0;
-
-    const armTop = isTopOfPair
-      ? '50%'
-      : armExtendPx > 0 ? `-${armExtendPx}px` : '0';
-    const armHeight = armExtendPx > 0
-      ? `calc(50% + ${armExtendPx}px)`
-      : '50%';
+    const armTop = isTopOfPair ? '50%' : armExtendPx > 0 ? `-${armExtendPx}px` : '0';
+    const armHeight = armExtendPx > 0 ? `calc(50% + ${armExtendPx}px)` : '50%';
+    const owner = teamId ? ownerMap[teamId] : undefined;
 
     return (
       <div key={idx} style={{ height: slotH, position: 'relative', display: 'flex', alignItems: 'center', background: slotBg }}>
@@ -179,14 +238,16 @@ function BracketView({ bracket, teams, split }: {
           <div style={{ position: 'absolute', left: 0, top: '50%', width: ARM, height: 2, background: lineColor, transform: 'translateY(-1px)' }} />
         )}
         <div style={{ flex: 1, paddingLeft: roundIdx > 0 ? ARM : 0, paddingRight: isLast ? 0 : ARM }}>
-          <TeamCard teamId={teamId} teams={teams} roundKey={roundKey} isChampion={isLast && !!teamId} />
+          <TeamCard
+            teamId={teamId} teams={teams} roundKey={roundKey}
+            isChampion={isLast && !!teamId}
+            ownerName={owner?.displayName}
+            onClick={teamId ? () => onTeamClick(teamId) : undefined}
+          />
         </div>
         {!isLast && (
           <div style={{
-            position: 'absolute', right: 0,
-            top: armTop,
-            height: armHeight,
-            width: ARM,
+            position: 'absolute', right: 0, top: armTop, height: armHeight, width: ARM,
             borderTop: isTopOfPair ? 'none' : `2px solid ${lineColor}`,
             borderBottom: isTopOfPair ? `2px solid ${lineColor}` : 'none',
             borderRight: `2px solid ${lineColor}`,
@@ -205,9 +266,7 @@ function BracketView({ bracket, teams, split }: {
           const isLast = roundIdx === ROUND_KEYS.length - 1;
           const teamIds: string[] = bracket.rounds[roundKey] ?? Array(slots).fill('');
           const half = Math.floor(slots / 2);
-          const isChampion = slots === 1;
-          // The Final column (slots=2) has only 1 slot per half separated by the CONF_H spacer;
-          // extend each arm by CONF_H/2 so the vertical bracket line meets in the middle.
+          const isChampionCol = slots === 1;
           const finalArmExt = (split && slots === 2 && !isLast) ? CONF_H / 2 : 0;
 
           return (
@@ -219,29 +278,31 @@ function BracketView({ bracket, teams, split }: {
                 </span>
               </div>
 
-              {isChampion ? (
-                // Champion column: padded so slot center aligns with the bracket midpoint
+              {isChampionCol ? (
                 <>
-                  <div style={{ height: CONF_H + CONF_H / 2 }} />
+                  <div style={{ height: CONF_H + CONF_H / 2, background: undefined }} />
                   <div style={{ height: slotH, position: 'relative', display: 'flex', alignItems: 'center' }}>
-                    <div style={{ position: 'absolute', left: 0, top: '50%', width: ARM, height: 2, background: 'var(--color-line-2, #334155)', transform: 'translateY(-1px)' }} />
+                    <div style={{ position: 'absolute', left: 0, top: '50%', width: ARM, height: 2, background: 'var(--color-copy-3, #94a3b8)', transform: 'translateY(-1px)' }} />
                     <div style={{ flex: 1, paddingLeft: ARM }}>
-                      <TeamCard teamId={teamIds[0] ?? ''} teams={teams} roundKey={roundKey} isChampion={!!(teamIds[0])} />
+                      <TeamCard
+                        teamId={teamIds[0] ?? ''} teams={teams} roundKey={roundKey}
+                        isChampion={!!(teamIds[0])}
+                        ownerName={teamIds[0] ? ownerMap[teamIds[0]]?.displayName : undefined}
+                        onClick={teamIds[0] ? () => onTeamClick(teamIds[0]) : undefined}
+                      />
                     </div>
                   </div>
                   <div style={{ height: CONF_H / 2 }} />
                 </>
               ) : (
                 <>
-                  {/* Conference A label row (only shown in R16 column; invisible spacer elsewhere) */}
+                  {/* Conference A label row — colored bg extends across ALL columns */}
                   <div style={{
                     height: CONF_H,
                     display: 'flex', alignItems: 'center',
-                    paddingLeft: 6,
-                    ...(split && roundIdx === 0 ? {
-                      background: split.topBg,
-                      borderLeft: `3px solid ${split.topColor}`,
-                    } : {}),
+                    paddingLeft: roundIdx === 0 ? 6 : ARM,
+                    background: split ? split.topBg : undefined,
+                    ...(split && roundIdx === 0 ? { borderLeft: `3px solid ${split.topColor}` } : {}),
                   }}>
                     {split && roundIdx === 0 && (
                       <span style={{ fontSize: 10, fontWeight: 700, color: split.topColor, textTransform: 'uppercase', letterSpacing: '0.07em', whiteSpace: 'nowrap' }}>
@@ -252,22 +313,20 @@ function BracketView({ bracket, teams, split }: {
 
                   {/* Top half slots */}
                   {Array.from({ length: half }).map((_, i) => {
-                    const teamId = teamIds[i] ?? '';
                     const lineColor = split ? split.topColor : 'var(--color-line-2, #334155)';
                     const slotBg = split ? split.topBg : undefined;
-                    const ext = i === half - 1 ? finalArmExt : 0;
-                    return renderSlot(roundKey, roundIdx, i, teamId, lineColor, slotBg, false, ext);
+                    return renderSlot(roundKey, roundIdx, i, teamIds[i] ?? '', lineColor, slotBg, false, i === half - 1 ? finalArmExt : 0);
                   })}
 
-                  {/* Conference B label row (only shown in R16 column; invisible spacer elsewhere) */}
+                  {/* Conference B label row — colored bg extends across ALL columns */}
                   <div style={{
                     height: CONF_H,
                     display: 'flex', alignItems: 'center',
-                    paddingLeft: 6,
+                    paddingLeft: roundIdx === 0 ? 6 : ARM,
+                    background: split ? split.bottomBg : undefined,
                     ...(split && roundIdx === 0 ? {
-                      background: split.bottomBg,
                       borderLeft: `3px solid ${split.bottomColor}`,
-                      borderTop: `2px solid color-mix(in srgb, ${split.topColor} 40%, ${split.bottomColor} 60%)`,
+                      borderTop: `2px solid var(--color-line-2, #334155)`,
                     } : {}),
                   }}>
                     {split && roundIdx === 0 && (
@@ -280,11 +339,9 @@ function BracketView({ bracket, teams, split }: {
                   {/* Bottom half slots */}
                   {Array.from({ length: half }).map((_, i) => {
                     const idx = half + i;
-                    const teamId = teamIds[idx] ?? '';
                     const lineColor = split ? split.bottomColor : 'var(--color-line-2, #334155)';
                     const slotBg = split ? split.bottomBg : undefined;
-                    const ext = i === 0 ? finalArmExt : 0;
-                    return renderSlot(roundKey, roundIdx, idx, teamId, lineColor, slotBg, false, ext);
+                    return renderSlot(roundKey, roundIdx, idx, teamIds[idx] ?? '', lineColor, slotBg, false, i === 0 ? finalArmExt : 0);
                   })}
                 </>
               )}
@@ -296,19 +353,24 @@ function BracketView({ bracket, teams, split }: {
   );
 }
 
-// Show all bracket-eligible sports (not just those in the league)
+// ─── Playoffs tab ────────────────────────────────────────────────────────────
+
+const BRACKET_SPORTS = ['ucl', 'nfl', 'nba', 'nhl', 'mlb', 'ncaa-football', 'ncaa-basketball'];
+
 const ALL_BRACKET_SPORTS = [
-  { key: 'mlb',             label: 'MLB' },
-  { key: 'nfl',             label: 'NFL' },
-  { key: 'nba',             label: 'NBA' },
-  { key: 'nhl',             label: 'NHL' },
-  { key: 'ucl',             label: 'UCL' },
-  { key: 'ncaa-football',   label: 'NCAAF' },
+  { key: 'mlb', label: 'MLB' },
+  { key: 'nfl', label: 'NFL' },
+  { key: 'nba', label: 'NBA' },
+  { key: 'nhl', label: 'NHL' },
+  { key: 'ucl', label: 'UCL' },
+  { key: 'ncaa-football', label: 'NCAAF' },
   { key: 'ncaa-basketball', label: 'NCAAB' },
 ];
 
 export function PlayoffsTab({ selectedSports }: { selectedSports: string[] }) {
-  // Prioritise sports in this league, then show the rest
+  const params = useParams();
+  const leagueId = params?.id as string | undefined;
+
   const leagueSports = selectedSports.filter(s => BRACKET_SPORTS.includes(s));
   const orderedSports = [
     ...ALL_BRACKET_SPORTS.filter(s => leagueSports.includes(s.key)),
@@ -320,13 +382,14 @@ export function PlayoffsTab({ selectedSports }: { selectedSports: string[] }) {
   const [teams, setTeams] = useState<Record<string, TeamInfo>>({});
   const [loading, setLoading] = useState(false);
   const [empty, setEmpty] = useState(false);
+  const [ownerMap, setOwnerMap] = useState<Record<string, MemberInfo>>({});
+  const [modalTeamId, setModalTeamId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!activeSport) return;
     setLoading(true);
     setEmpty(false);
     setBracket(null);
-
     Promise.all([
       fetch(`${BASE}/sports/playoff-brackets/${activeSport}`).then(r => r.json()).catch(() => null),
       fetch(`${BASE}/sports/leagues/${activeSport}/teams`).then(r => r.json()).catch(() => []),
@@ -334,20 +397,40 @@ export function PlayoffsTab({ selectedSports }: { selectedSports: string[] }) {
       const teamMap: Record<string, TeamInfo> = {};
       for (const t of teamList) teamMap[t.id] = t;
       setTeams(teamMap);
-
-      if (!bracketData || !bracketData.rounds) {
-        setEmpty(true);
-      } else {
-        setBracket(bracketData);
-      }
+      if (!bracketData?.rounds) { setEmpty(true); } else { setBracket(bracketData); }
     }).finally(() => setLoading(false));
   }, [activeSport]);
 
-  const hasAnyData = bracket && Object.values(bracket.rounds ?? {}).some((arr: unknown) => Array.isArray(arr) && arr.some(Boolean));
+  // Fetch league member picks to show owners on each team card
+  useEffect(() => {
+    if (!leagueId || !activeSport) return;
+    fetch(`${BASE}/leagues/${leagueId}`)
+      .then(r => r.ok ? r.json() : null)
+      .then((data) => {
+        if (!data) return;
+        const members: unknown[] = data.members ?? data.participants ?? [];
+        const map: Record<string, MemberInfo> = {};
+        for (const m of members as Record<string, unknown>[]) {
+          const sel = (m.teamSelections ?? m.selections ?? m.picks ?? {}) as Record<string, string>;
+          const teamId = sel[activeSport];
+          if (teamId) {
+            map[teamId] = {
+              userId: (m.userId ?? m.id ?? '') as string,
+              displayName: (m.displayName ?? m.name ?? m.username ?? 'Unknown') as string,
+            };
+          }
+        }
+        setOwnerMap(map);
+      })
+      .catch(() => {});
+  }, [leagueId, activeSport]);
+
+  const hasAnyData = bracket && Object.values(bracket.rounds ?? {}).some(
+    (arr: unknown) => Array.isArray(arr) && arr.some(Boolean)
+  );
 
   return (
     <div className="space-y-5">
-      {/* Sport selector */}
       <div className="flex flex-wrap gap-2">
         {orderedSports.map(s => (
           <button
@@ -385,9 +468,14 @@ export function PlayoffsTab({ selectedSports }: { selectedSports: string[] }) {
             )}
           </div>
 
-          <BracketView bracket={bracket} teams={teams} split={CONFERENCE_SPLITS[activeSport]} />
+          <BracketView
+            bracket={bracket}
+            teams={teams}
+            split={CONFERENCE_SPLITS[activeSport]}
+            ownerMap={ownerMap}
+            onTeamClick={setModalTeamId}
+          />
 
-          {/* Bonus legend */}
           <div className="pt-3 border-t border-line flex flex-wrap gap-x-5 gap-y-1">
             {[
               { label: 'Round of 16 → QF', pts: 10 },
@@ -401,6 +489,17 @@ export function PlayoffsTab({ selectedSports }: { selectedSports: string[] }) {
             ))}
           </div>
         </div>
+      )}
+
+      {/* Team detail popup */}
+      {modalTeamId && bracket && (
+        <TeamModal
+          teamId={modalTeamId}
+          teams={teams}
+          bracket={bracket}
+          member={ownerMap[modalTeamId]}
+          onClose={() => setModalTeamId(null)}
+        />
       )}
     </div>
   );
