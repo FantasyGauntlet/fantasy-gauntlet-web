@@ -92,7 +92,7 @@ function HighlightCard({ label, sublabel, entry, pts, ptsDollar, isSnake, isFaab
       </div>
       <div className="flex items-center gap-4 pl-2 flex-wrap">
         <div>
-          <p className="text-lg font-bold text-copy tabular-nums">{pts.toFixed(1)}</p>
+          <p className="text-lg font-bold text-copy tabular-nums">{pts.toFixed(2)}</p>
           <p className="text-[10px] text-copy-3">pts this season</p>
         </div>
         {entry.acquisitionType !== 'waiver' && (
@@ -110,7 +110,7 @@ function HighlightCard({ label, sublabel, entry, pts, ptsDollar, isSnake, isFaab
             )}
             {!isSnake && ptsDollar != null && (
               <div>
-                <p className="text-lg font-bold text-copy tabular-nums">{ptsDollar}</p>
+                <p className="text-lg font-bold text-copy tabular-nums">{ptsDollar?.toFixed(2)}</p>
                 <p className="text-[10px] text-copy-3">pts / $</p>
               </div>
             )}
@@ -162,7 +162,7 @@ function SportSection({ sport, isSnake, isFaab, withBonuses, leagueId }: { sport
   const avgPtsDollar = useMemo(() => {
     if (eligible.length === 0) return null;
     const vals = eligible.map(e => effPtsDollar(e) ?? 0);
-    return Math.round(median(vals) * 10) / 10;
+    return Math.round(median(vals) * 100) / 100;
   }, [eligible, withBonuses]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const openEntry = (e: InsightEntry) => openProfile({
@@ -193,7 +193,7 @@ function SportSection({ sport, isSnake, isFaab, withBonuses, leagueId }: { sport
     }
     // Compute avg pts/$ per manager (total pts / total spend)
     for (const [, v] of map) {
-      v.ptsDollar = !isSnake && v.totalDollar > 0 ? Math.round((v.pts / v.totalDollar) * 10) / 10 : null;
+      v.ptsDollar = !isSnake && v.totalDollar > 0 ? Math.round((v.pts / v.totalDollar) * 100) / 100 : null;
     }
     return [...map.values()].sort((a, b) =>
       isSnake ? b.pts - a.pts : (b.ptsDollar ?? 0) - (a.ptsDollar ?? 0)
@@ -224,7 +224,7 @@ function SportSection({ sport, isSnake, isFaab, withBonuses, leagueId }: { sport
             <span>League median price <span className="font-semibold text-copy-2">${avgPrice}</span></span>
           )}
           {avgPtsDollar != null && (
-            <span>League median pts/$ <span className="font-semibold text-copy-2">{avgPtsDollar}</span></span>
+            <span>League median pts/$ <span className="font-semibold text-copy-2">{avgPtsDollar?.toFixed(2)}</span></span>
           )}
         </div>
       )}
@@ -304,7 +304,7 @@ function SportSection({ sport, isSnake, isFaab, withBonuses, leagueId }: { sport
                     </div>
                   </div>
                   <span className={`text-sm font-semibold tabular-nums flex-shrink-0 text-right min-w-[72px] ${isFirst ? 'text-positive' : isLast ? 'text-danger' : 'text-copy-2'}`}>
-                    {!isSnake && owner.ptsDollar != null ? `${owner.ptsDollar.toFixed(1)} pts/$` : `${owner.pts.toFixed(1)} pts`}
+                    {!isSnake && owner.ptsDollar != null ? `${owner.ptsDollar.toFixed(2)} pts/$` : `${owner.pts.toFixed(2)} pts`}
                   </span>
                 </div>
               );
@@ -399,13 +399,13 @@ function SportSection({ sport, isSnake, isFaab, withBonuses, leagueId }: { sport
                       </td>
                     )}
                     <td className="px-4 py-3 text-right font-semibold text-copy tabular-nums whitespace-nowrap">
-                      {effPts(entry).toFixed(1)}
+                      {effPts(entry).toFixed(2)}
                     </td>
                     {!isSnake && !showWaivers && (
                       <td className="px-4 py-3 text-right tabular-nums whitespace-nowrap">
                         {effPtsDollar(entry) != null ? (
                           <span className={(effPtsDollar(entry) ?? 0) > (avgPtsDollar ?? 0) ? 'text-positive font-medium' : 'text-copy-3'}>
-                            {effPtsDollar(entry)}
+                            {effPtsDollar(entry)?.toFixed(2)}
                           </span>
                         ) : (
                           <span className="text-copy-3">—</span>
@@ -470,7 +470,7 @@ function AllSportsSection({ data, withBonuses, leagueId }: { data: InsightsData;
   const avgPtsDollar = useMemo(() => {
     if (!eligible.length || data.isSnake) return null;
     const vals = eligible.map(e => effPtsDollar(e) ?? 0);
-    return Math.round(median(vals) * 10) / 10;
+    return Math.round(median(vals) * 100) / 100;
   }, [eligible, withBonuses]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const ownerRankings = useMemo(() => {
@@ -485,7 +485,7 @@ function AllSportsSection({ data, withBonuses, leagueId }: { data: InsightsData;
       map.set(key, existing);
     }
     for (const [, v] of map) {
-      v.ptsDollar = !data.isSnake && v.totalDollar > 0 ? Math.round((v.pts / v.totalDollar) * 10) / 10 : null;
+      v.ptsDollar = !data.isSnake && v.totalDollar > 0 ? Math.round((v.pts / v.totalDollar) * 100) / 100 : null;
     }
     return [...map.values()].sort((a, b) =>
       data.isSnake ? b.pts - a.pts : (b.ptsDollar ?? 0) - (a.ptsDollar ?? 0)
@@ -597,7 +597,7 @@ function AllSportsSection({ data, withBonuses, leagueId }: { data: InsightsData;
                     </div>
                   </div>
                   <span className={`text-sm font-semibold tabular-nums flex-shrink-0 text-right min-w-[72px] ${isFirst ? 'text-positive' : isLast ? 'text-danger' : 'text-copy-2'}`}>
-                    {!data.isSnake && owner.ptsDollar != null ? `${owner.ptsDollar.toFixed(1)} pts/$` : `${owner.pts.toFixed(1)} pts`}
+                    {!data.isSnake && owner.ptsDollar != null ? `${owner.ptsDollar.toFixed(2)} pts/$` : `${owner.pts.toFixed(2)} pts`}
                   </span>
                 </div>
               );
@@ -696,13 +696,13 @@ function AllSportsSection({ data, withBonuses, leagueId }: { data: InsightsData;
                       </td>
                     )}
                     <td className="px-4 py-3 text-right font-semibold text-copy tabular-nums whitespace-nowrap">
-                      {effPts(entry).toFixed(1)}
+                      {effPts(entry).toFixed(2)}
                     </td>
                     {!data.isSnake && !showWaivers && (
                       <td className="px-4 py-3 text-right tabular-nums whitespace-nowrap">
                         {effPtsDollar(entry) != null ? (
                           <span className={(effPtsDollar(entry) ?? 0) > (avgPtsDollar ?? 0) ? 'text-positive font-medium' : 'text-copy-3'}>
-                            {effPtsDollar(entry)}
+                            {effPtsDollar(entry)?.toFixed(2)}
                           </span>
                         ) : (
                           <span className="text-copy-3">—</span>
