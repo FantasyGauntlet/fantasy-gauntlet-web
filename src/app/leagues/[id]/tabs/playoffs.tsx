@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { useParams } from 'next/navigation';
 import { Spinner, formatLeagueName } from '../_components';
 import type { FantasyTeam } from '../_types';
@@ -318,22 +318,44 @@ export function PlayoffsTab({ selectedSports, fantasyTeams, ownerNameByUserId }:
     }).finally(() => setLoading(false));
   }, [activeSport]);
 
-  // Map bracket team ID → owner. ownedTeamIds are stored as "sport_TEAMID"
-  // (e.g. "mlb_CHW") while bracket rounds use the bare ID ("CHW"), so strip the prefix.
+  // On mount: check all league sports in parallel and jump to the first one with bracket data.
+  const autoSelected = useRef(false);
+  useEffect(() => {
+    if (autoSelected.current) return;
+    const toCheck = ALL_BRACKET_SPORTS.filter(s => leagueSports.includes(s.key));
+    if (toCheck.length <= 1) { autoSelected.current = true; return; }
+    autoSelected.current = true;
+    Promise.all(
+      toCheck.map(s =>
+        fetch(`${BASE}/sports/playoff-brackets/${s.key}`)
+          .then(r => r.ok ? r.json() : null).catch(() => null)
+          .then((d): { key: string; hasData: boolean } => ({
+            key: s.key,
+            hasData: !!(d?.rounds && Object.values(d.rounds).some(
+              (arr: unknown) => Array.isArray(arr) && (arr as unknown[]).some(Boolean)
+            )),
+          }))
+      )
+    ).then(results => {
+      const first = results.find(r => r.hasData);
+      if (first) setActiveSport(first.key);
+    });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Map sports team ID → owner. Both ownedTeamIds and bracket rounds use
+  // the same full "sport_TEAMID" format (e.g. "mlb_CHW"), so no prefix stripping needed.
   const ownerMap = useMemo(() => {
     const map: Record<string, MemberInfo> = {};
-    const prefix = `${activeSport}_`;
     for (const ft of fantasyTeams) {
       if (ft.isPlaceholder) continue;
       const displayName = ownerNameByUserId[ft.userId] ?? ft.displayName;
       for (const teamId of ft.ownedTeamIds) {
-        if (teamId.startsWith(prefix)) {
-          map[teamId.slice(prefix.length)] = { userId: ft.userId, displayName };
-        }
+        map[teamId] = { userId: ft.userId, displayName };
       }
     }
     return map;
-  }, [fantasyTeams, ownerNameByUserId, activeSport]);
+  }, [fantasyTeams, ownerNameByUserId]);
 
   function handleTeamClick(teamId: string) {
     if (!bracket) return;
