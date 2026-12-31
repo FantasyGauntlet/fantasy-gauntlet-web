@@ -161,7 +161,7 @@ function ManagerBreakdownModal({
             const pts = effPts(entry);
             const pd = effPtsDollar(entry);
             return (
-              <div key={entry.teamId} onClick={() => onOpenEntry(entry)} className={`flex items-center gap-3 px-4 py-3 cursor-pointer hover:bg-field/50 transition-colors ${i < sorted.length - 1 ? 'border-b border-line' : ''}`}>
+              <div key={entry.teamId} onClick={() => onOpenEntry(entry)} className={`flex items-center gap-3 px-4 py-3 cursor-pointer hover:bg-field/50 transition-colors ${i < sorted.length - 1 ? 'border-b border-line' : ''} ${!entry.currentOwnerId ? 'opacity-60' : ''}`}>
                 <TeamLogo logoUrl={entry.logoUrl} name={entry.teamName} size={8} />
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-1.5 flex-wrap">
@@ -171,6 +171,8 @@ function ManagerBreakdownModal({
                         {SPORT_LABEL[entry.sportLeagueId] ?? entry.sportLeagueId.toUpperCase()}
                       </span>
                     )}
+                    {!entry.currentOwnerId && <span className="text-[9px] text-copy-3 italic">dropped</span>}
+                    {entry.currentOwnerId && entry.currentOwnerId !== entry.originalOwnerId && <span className="text-[9px] text-copy-3 italic">traded</span>}
                     {formBadge(entry.formTag, entry.seasonActive)}
                   </div>
                   <div className="mt-0.5 text-xs text-copy-3">
@@ -253,13 +255,12 @@ function SportSection({ sport, isSnake, isFaab, withBonuses, leagueId }: { sport
     ownerDisplayName: e.currentOwnerName ?? e.originalOwnerName ?? undefined,
   });
 
-  // Owner rankings — group currently-owned drafted teams by manager
+  // Owner rankings — group all drafted teams by original drafter (includes drops/trades)
   const ownerRankings = useMemo(() => {
     const map = new Map<string, { ownerId: string; name: string; pts: number; ptsDollar: number | null; count: number; totalDollar: number }>();
     for (const e of draftedEntries) {
-      if (!e.currentOwnerId) continue; // skip dropped
-      const key = e.currentOwnerId;
-      const existing = map.get(key) ?? { ownerId: key, name: e.currentOwnerName ?? 'Unknown', pts: 0, ptsDollar: null, count: 0, totalDollar: 0 };
+      const key = e.originalOwnerId;
+      const existing = map.get(key) ?? { ownerId: key, name: e.originalOwnerName ?? 'Unknown', pts: 0, ptsDollar: null, count: 0, totalDollar: 0 };
       existing.pts += effPts(e);
       existing.count += 1;
       existing.totalDollar += e.price ?? 0;
@@ -392,7 +393,7 @@ function SportSection({ sport, isSnake, isFaab, withBonuses, leagueId }: { sport
         const owner = ownerRankings.find(o => o.ownerId === selectedOwnerId);
         return owner ? (
           <ManagerBreakdownModal
-            entries={draftedEntries.filter(e => e.currentOwnerId === selectedOwnerId)}
+            entries={draftedEntries.filter(e => e.originalOwnerId === selectedOwnerId)}
             ownerName={owner.name}
             isSnake={isSnake}
             withBonuses={withBonuses}
@@ -565,9 +566,8 @@ function AllSportsSection({ data, withBonuses, leagueId }: { data: InsightsData;
   const ownerRankings = useMemo(() => {
     const map = new Map<string, { ownerId: string; name: string; pts: number; ptsDollar: number | null; count: number; totalDollar: number }>();
     for (const e of draftedEntries) {
-      if (!e.currentOwnerId) continue;
-      const key = e.currentOwnerId;
-      const existing = map.get(key) ?? { ownerId: key, name: e.currentOwnerName ?? 'Unknown', pts: 0, ptsDollar: null, count: 0, totalDollar: 0 };
+      const key = e.originalOwnerId;
+      const existing = map.get(key) ?? { ownerId: key, name: e.originalOwnerName ?? 'Unknown', pts: 0, ptsDollar: null, count: 0, totalDollar: 0 };
       existing.pts += effPts(e);
       existing.count += 1;
       existing.totalDollar += e.price ?? 0;
@@ -700,7 +700,7 @@ function AllSportsSection({ data, withBonuses, leagueId }: { data: InsightsData;
         const owner = ownerRankings.find(o => o.ownerId === selectedOwnerId);
         return owner ? (
           <ManagerBreakdownModal
-            entries={draftedEntries.filter(e => e.currentOwnerId === selectedOwnerId)}
+            entries={draftedEntries.filter(e => e.originalOwnerId === selectedOwnerId)}
             ownerName={owner.name}
             isSnake={data.isSnake}
             withBonuses={withBonuses}
