@@ -92,7 +92,7 @@ function HighlightCard({ label, sublabel, entry, pts, ptsDollar, isSnake, isFaab
       </div>
       <div className="flex items-center gap-4 pl-2 flex-wrap">
         <div>
-          <p className="text-lg font-bold text-copy tabular-nums">{pts.toFixed(2)}</p>
+          <p className="text-lg font-bold text-copy tabular-nums">{pts.toFixed(1)}</p>
           <p className="text-[10px] text-copy-3">pts this season</p>
         </div>
         {entry.acquisitionType !== 'waiver' && (
@@ -110,7 +110,7 @@ function HighlightCard({ label, sublabel, entry, pts, ptsDollar, isSnake, isFaab
             )}
             {!isSnake && ptsDollar != null && (
               <div>
-                <p className="text-lg font-bold text-copy tabular-nums">{ptsDollar?.toFixed(2)}</p>
+                <p className="text-lg font-bold text-copy tabular-nums">{ptsDollar?.toFixed(1)}</p>
                 <p className="text-[10px] text-copy-3">pts / $</p>
               </div>
             )}
@@ -300,7 +300,7 @@ function SportSection({ sport, isSnake, isFaab, withBonuses, leagueId }: { sport
             <span>League median price <span className="font-semibold text-copy-2">${avgPrice}</span></span>
           )}
           {avgPtsDollar != null && (
-            <span>League median pts/$ <span className="font-semibold text-copy-2">{avgPtsDollar?.toFixed(2)}</span></span>
+            <span>League median pts/$ <span className="font-semibold text-copy-2">{avgPtsDollar?.toFixed(1)}</span></span>
           )}
         </div>
       )}
@@ -489,13 +489,13 @@ function SportSection({ sport, isSnake, isFaab, withBonuses, leagueId }: { sport
                       </td>
                     )}
                     <td className="px-4 py-3 text-right font-semibold text-copy tabular-nums whitespace-nowrap">
-                      {effPts(entry).toFixed(2)}
+                      {effPts(entry).toFixed(1)}
                     </td>
                     {!isSnake && !showWaivers && (
                       <td className="px-4 py-3 text-right tabular-nums whitespace-nowrap">
                         {effPtsDollar(entry) != null ? (
                           <span className={(effPtsDollar(entry) ?? 0) > (avgPtsDollar ?? 0) ? 'text-positive font-medium' : 'text-copy-3'}>
-                            {effPtsDollar(entry)?.toFixed(2)}
+                            {effPtsDollar(entry)?.toFixed(1)}
                           </span>
                         ) : (
                           <span className="text-copy-3">—</span>
@@ -801,13 +801,13 @@ function AllSportsSection({ data, withBonuses, leagueId }: { data: InsightsData;
                       </td>
                     )}
                     <td className="px-4 py-3 text-right font-semibold text-copy tabular-nums whitespace-nowrap">
-                      {effPts(entry).toFixed(2)}
+                      {effPts(entry).toFixed(1)}
                     </td>
                     {!data.isSnake && !showWaivers && (
                       <td className="px-4 py-3 text-right tabular-nums whitespace-nowrap">
                         {effPtsDollar(entry) != null ? (
                           <span className={(effPtsDollar(entry) ?? 0) > (avgPtsDollar ?? 0) ? 'text-positive font-medium' : 'text-copy-3'}>
-                            {effPtsDollar(entry)?.toFixed(2)}
+                            {effPtsDollar(entry)?.toFixed(1)}
                           </span>
                         ) : (
                           <span className="text-copy-3">—</span>
