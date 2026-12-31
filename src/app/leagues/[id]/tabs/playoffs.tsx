@@ -291,10 +291,7 @@ export function PlayoffsTab({ selectedSports, fantasyTeams, ownerNameByUserId }:
   const { openProfile } = useTeamProfile();
 
   const leagueSports = selectedSports.filter(s => BRACKET_SPORTS.includes(s));
-  const orderedSports = [
-    ...ALL_BRACKET_SPORTS.filter(s => leagueSports.includes(s.key)),
-    ...ALL_BRACKET_SPORTS.filter(s => !leagueSports.includes(s.key)),
-  ];
+  const orderedSports = ALL_BRACKET_SPORTS.filter(s => leagueSports.includes(s.key));
 
   const [activeSport, setActiveSport] = useState<string>(orderedSports[0]?.key ?? 'mlb');
   const [bracket, setBracket] = useState<BracketDoc | null>(null);
