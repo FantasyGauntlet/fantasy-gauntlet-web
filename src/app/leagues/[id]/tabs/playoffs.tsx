@@ -291,37 +291,21 @@ export function PlayoffsTab({ selectedSports, fantasyTeams, ownerNameByUserId }:
   const { openProfile } = useTeamProfile();
 
   const leagueSports = selectedSports.filter(s => BRACKET_SPORTS.includes(s));
-  const orderedSports = ALL_BRACKET_SPORTS.filter(s => leagueSports.includes(s.key));
 
-  const [activeSport, setActiveSport] = useState<string>(orderedSports[0]?.key ?? 'mlb');
+  // null = still checking; string[] = sports with active brackets
+  const [availableSports, setAvailableSports] = useState<string[] | null>(null);
+  const [activeSport, setActiveSport] = useState<string>('');
   const [bracket, setBracket] = useState<BracketDoc | null>(null);
   const [teams, setTeams] = useState<Record<string, TeamInfo>>({});
   const [loading, setLoading] = useState(false);
-  const [empty, setEmpty] = useState(false);
 
+  // On mount: check all league sports in parallel, only expose those with bracket data.
+  const autoChecked = useRef(false);
   useEffect(() => {
-    if (!activeSport) return;
-    setLoading(true);
-    setEmpty(false);
-    setBracket(null);
-    Promise.all([
-      fetch(`${BASE}/sports/playoff-brackets/${activeSport}`).then(r => r.json()).catch(() => null),
-      fetch(`${BASE}/sports/leagues/${activeSport}/teams`).then(r => r.json()).catch(() => []),
-    ]).then(([bracketData, teamList]: [BracketDoc | null, TeamInfo[]]) => {
-      const teamMap: Record<string, TeamInfo> = {};
-      for (const t of teamList) teamMap[t.id] = t;
-      setTeams(teamMap);
-      if (!bracketData?.rounds) { setEmpty(true); } else { setBracket(bracketData); }
-    }).finally(() => setLoading(false));
-  }, [activeSport]);
-
-  // On mount: check all league sports in parallel and jump to the first one with bracket data.
-  const autoSelected = useRef(false);
-  useEffect(() => {
-    if (autoSelected.current) return;
+    if (autoChecked.current) return;
+    autoChecked.current = true;
     const toCheck = ALL_BRACKET_SPORTS.filter(s => leagueSports.includes(s.key));
-    if (toCheck.length <= 1) { autoSelected.current = true; return; }
-    autoSelected.current = true;
+    if (!toCheck.length) { setAvailableSports([]); return; }
     Promise.all(
       toCheck.map(s =>
         fetch(`${BASE}/sports/playoff-brackets/${s.key}`)
@@ -334,11 +318,27 @@ export function PlayoffsTab({ selectedSports, fantasyTeams, ownerNameByUserId }:
           }))
       )
     ).then(results => {
-      const first = results.find(r => r.hasData);
-      if (first) setActiveSport(first.key);
+      const withData = results.filter(r => r.hasData).map(r => r.key);
+      setAvailableSports(withData);
+      if (withData.length > 0) setActiveSport(withData[0]);
     });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    if (!activeSport) return;
+    setLoading(true);
+    setBracket(null);
+    Promise.all([
+      fetch(`${BASE}/sports/playoff-brackets/${activeSport}`).then(r => r.json()).catch(() => null),
+      fetch(`${BASE}/sports/leagues/${activeSport}/teams`).then(r => r.json()).catch(() => []),
+    ]).then(([bracketData, teamList]: [BracketDoc | null, TeamInfo[]]) => {
+      const teamMap: Record<string, TeamInfo> = {};
+      for (const t of teamList) teamMap[t.id] = t;
+      setTeams(teamMap);
+      setBracket(bracketData?.rounds ? bracketData : null);
+    }).finally(() => setLoading(false));
+  }, [activeSport]);
 
   // Map sports team ID → owner. Both ownedTeamIds and bracket rounds use
   // the same full "sport_TEAMID" format (e.g. "mlb_CHW"), so no prefix stripping needed.
@@ -376,32 +376,42 @@ export function PlayoffsTab({ selectedSports, fantasyTeams, ownerNameByUserId }:
     (arr: unknown) => Array.isArray(arr) && arr.some(Boolean)
   );
 
+  // Still checking which sports have brackets
+  if (availableSports === null) {
+    return <div className="flex items-center gap-2 text-sm text-copy-3 py-8"><Spinner /> Loading…</div>;
+  }
+
+  // No sports have brackets yet
+  if (availableSports.length === 0) {
+    return (
+      <div className="bg-card border border-line rounded-2xl p-10 text-center">
+        <div className="text-3xl mb-3">📋</div>
+        <p className="text-copy-2 font-semibold">No playoffs started yet</p>
+        <p className="text-copy-3 text-sm mt-1">Playoff brackets will appear here once they begin.</p>
+      </div>
+    );
+  }
+
+  const sportTabs = ALL_BRACKET_SPORTS.filter(s => availableSports.includes(s.key));
+
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap gap-2">
-        {orderedSports.map(s => (
-          <button
-            key={s.key}
-            onClick={() => setActiveSport(s.key)}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${activeSport === s.key ? 'bg-brand text-white' : 'bg-field border border-line-2 text-copy-2 hover:border-brand/50'}`}
-          >
-            {s.label}
-          </button>
-        ))}
-      </div>
+      {sportTabs.length > 1 && (
+        <div className="flex flex-wrap gap-2">
+          {sportTabs.map(s => (
+            <button
+              key={s.key}
+              onClick={() => setActiveSport(s.key)}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${activeSport === s.key ? 'bg-brand text-white' : 'bg-field border border-line-2 text-copy-2 hover:border-brand/50'}`}
+            >
+              {s.label}
+            </button>
+          ))}
+        </div>
+      )}
 
       {loading && (
         <div className="flex items-center gap-2 text-sm text-copy-3 py-8"><Spinner /> Loading bracket…</div>
-      )}
-
-      {!loading && (empty || !hasAnyData) && (
-        <div className="bg-card border border-line rounded-2xl p-10 text-center">
-          <div className="text-3xl mb-3">📋</div>
-          <p className="text-copy-2 font-semibold">Bracket not set yet</p>
-          <p className="text-copy-3 text-sm mt-1">
-            The {formatLeagueName(activeSport)} playoff bracket hasn't been configured yet. Check back once the playoffs begin.
-          </p>
-        </div>
       )}
 
       {!loading && bracket && hasAnyData && (
