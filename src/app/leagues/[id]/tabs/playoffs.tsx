@@ -26,6 +26,44 @@ type RoundKey = typeof ROUND_KEYS[number];
 const ROUND_SLOTS: Record<RoundKey, number> = { r16: 16, qf: 8, sf: 4, final: 2, champion: 1 };
 const BASE_H = 44; // px per R16 slot, doubles each round
 
+interface ConferenceSplit {
+  topLabel: string;
+  topAbbr: string;
+  topColor: string;
+  topBg: string;
+  bottomLabel: string;
+  bottomAbbr: string;
+  bottomColor: string;
+  bottomBg: string;
+}
+
+const CONFERENCE_SPLITS: Partial<Record<string, ConferenceSplit>> = {
+  nfl: {
+    topLabel: 'AFC', topAbbr: 'AFC',
+    topColor: '#E31837', topBg: 'rgba(227,24,55,0.07)',
+    bottomLabel: 'NFC', bottomAbbr: 'NFC',
+    bottomColor: '#013369', bottomBg: 'rgba(1,51,105,0.07)',
+  },
+  mlb: {
+    topLabel: 'American League', topAbbr: 'AL',
+    topColor: '#002D72', topBg: 'rgba(0,45,114,0.07)',
+    bottomLabel: 'National League', bottomAbbr: 'NL',
+    bottomColor: '#C41230', bottomBg: 'rgba(196,18,48,0.07)',
+  },
+  nba: {
+    topLabel: 'Eastern Conference', topAbbr: 'East',
+    topColor: '#CE1141', topBg: 'rgba(206,17,65,0.07)',
+    bottomLabel: 'Western Conference', bottomAbbr: 'West',
+    bottomColor: '#1D428A', bottomBg: 'rgba(29,66,138,0.07)',
+  },
+  nhl: {
+    topLabel: 'Eastern Conference', topAbbr: 'East',
+    topColor: '#0038A8', topBg: 'rgba(0,56,168,0.07)',
+    bottomLabel: 'Western Conference', bottomAbbr: 'West',
+    bottomColor: '#008000', bottomBg: 'rgba(0,128,0,0.07)',
+  },
+};
+
 interface BracketDoc {
   id: string;
   sportKey: string;
@@ -104,66 +142,154 @@ function TeamCard({ teamId, teams, roundKey, isChampion }: {
   );
 }
 
-function BracketView({ bracket, teams }: { bracket: BracketDoc; teams: Record<string, TeamInfo> }) {
+function BracketView({ bracket, teams, split }: {
+  bracket: BracketDoc;
+  teams: Record<string, TeamInfo>;
+  split?: ConferenceSplit;
+}) {
   const ARM = 16;
   const COL_W = 192;
 
   return (
-    <div style={{ overflowX: 'auto', paddingBottom: 16 }}>
-      <div style={{ display: 'flex', minWidth: 'max-content' }}>
-        {ROUND_KEYS.map((roundKey, roundIdx) => {
-          const slots = ROUND_SLOTS[roundKey];
-          const slotH = BASE_H * Math.pow(2, roundIdx);
-          const isLast = roundIdx === ROUND_KEYS.length - 1;
-          const teamIds: string[] = bracket.rounds[roundKey] ?? Array(slots).fill('');
+    <div>
+      {/* Conference header legend */}
+      {split && (
+        <div style={{ display: 'flex', gap: 8, marginBottom: 12, alignItems: 'center' }}>
+          <div style={{
+            flex: 1, background: split.topBg,
+            border: `1px solid ${split.topColor}`,
+            borderRadius: 6, padding: '5px 10px',
+            display: 'flex', alignItems: 'center', gap: 7,
+          }}>
+            <span style={{
+              width: 10, height: 10, borderRadius: '50%',
+              background: split.topColor, flexShrink: 0,
+              display: 'inline-block',
+            }} />
+            <span style={{ fontSize: 12, fontWeight: 700, color: split.topColor, letterSpacing: '0.03em' }}>
+              {split.topLabel}
+            </span>
+          </div>
+          <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--color-copy-3, #64748b)', padding: '0 4px' }}>
+            vs
+          </span>
+          <div style={{
+            flex: 1, background: split.bottomBg,
+            border: `1px solid ${split.bottomColor}`,
+            borderRadius: 6, padding: '5px 10px',
+            display: 'flex', alignItems: 'center', gap: 7,
+          }}>
+            <span style={{
+              width: 10, height: 10, borderRadius: '50%',
+              background: split.bottomColor, flexShrink: 0,
+              display: 'inline-block',
+            }} />
+            <span style={{ fontSize: 12, fontWeight: 700, color: split.bottomColor, letterSpacing: '0.03em' }}>
+              {split.bottomLabel}
+            </span>
+          </div>
+        </div>
+      )}
 
-          return (
-            <div key={roundKey} style={{ width: COL_W, display: 'flex', flexDirection: 'column' }}>
-              {/* Column header */}
-              <div style={{ height: 32, display: 'flex', alignItems: 'center', paddingLeft: roundIdx > 0 ? ARM : 0 }}>
-                <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--color-copy-3, #94a3b8)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
-                  {ROUND_LABELS[roundKey]}
-                </span>
-              </div>
+      <div style={{ overflowX: 'auto', paddingBottom: 16 }}>
+        <div style={{ display: 'flex', minWidth: 'max-content' }}>
+          {ROUND_KEYS.map((roundKey, roundIdx) => {
+            const slots = ROUND_SLOTS[roundKey];
+            const slotH = BASE_H * Math.pow(2, roundIdx);
+            const isLast = roundIdx === ROUND_KEYS.length - 1;
+            const teamIds: string[] = bracket.rounds[roundKey] ?? Array(slots).fill('');
+            const half = Math.floor(slots / 2);
 
-              {Array.from({ length: slots }).map((_, idx) => {
-                const teamId = teamIds[idx] ?? '';
-                const isTopOfPair = idx % 2 === 0;
+            return (
+              <div key={roundKey} style={{ width: COL_W, display: 'flex', flexDirection: 'column', position: 'relative' }}>
+                {/* Column header */}
+                <div style={{ height: 32, display: 'flex', alignItems: 'center', paddingLeft: roundIdx > 0 ? ARM : 0 }}>
+                  <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--color-copy-3, #94a3b8)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
+                    {ROUND_LABELS[roundKey]}
+                  </span>
+                </div>
 
-                return (
-                  <div key={idx} style={{ height: slotH, position: 'relative', display: 'flex', alignItems: 'center' }}>
-                    {/* Left stem */}
-                    {roundIdx > 0 && (
-                      <div style={{
-                        position: 'absolute', left: 0, top: '50%',
-                        width: ARM, height: 2,
-                        background: 'var(--color-line-2, #334155)',
-                        transform: 'translateY(-1px)',
-                      }} />
-                    )}
+                {Array.from({ length: slots }).map((_, idx) => {
+                  const teamId = teamIds[idx] ?? '';
+                  const isTopOfPair = idx % 2 === 0;
+                  const isTopHalf = split && slots > 1 ? idx < half : false;
+                  const lineColor = (split && slots > 1)
+                    ? (isTopHalf ? split.topColor : split.bottomColor)
+                    : 'var(--color-line-2, #334155)';
+                  const slotBg = (split && !isLast && slots > 1)
+                    ? (isTopHalf ? split.topBg : split.bottomBg)
+                    : undefined;
 
-                    {/* Card */}
-                    <div style={{ flex: 1, paddingLeft: roundIdx > 0 ? ARM : 0, paddingRight: isLast ? 0 : ARM }}>
-                      <TeamCard teamId={teamId} teams={teams} roundKey={roundKey} isChampion={isLast && !!teamId} />
+                  return (
+                    <div key={idx} style={{ height: slotH, position: 'relative', display: 'flex', alignItems: 'center', background: slotBg }}>
+                      {/* Left stem */}
+                      {roundIdx > 0 && (
+                        <div style={{
+                          position: 'absolute', left: 0, top: '50%',
+                          width: ARM, height: 2,
+                          background: lineColor,
+                          transform: 'translateY(-1px)',
+                        }} />
+                      )}
+
+                      {/* Card */}
+                      <div style={{ flex: 1, paddingLeft: roundIdx > 0 ? ARM : 0, paddingRight: isLast ? 0 : ARM }}>
+                        <TeamCard teamId={teamId} teams={teams} roundKey={roundKey} isChampion={isLast && !!teamId} />
+                      </div>
+
+                      {/* Right bracket arm */}
+                      {!isLast && (
+                        <div style={{
+                          position: 'absolute', right: 0,
+                          top: isTopOfPair ? '50%' : 0,
+                          height: '50%', width: ARM,
+                          borderTop: isTopOfPair ? 'none' : `2px solid ${lineColor}`,
+                          borderBottom: isTopOfPair ? `2px solid ${lineColor}` : 'none',
+                          borderRight: `2px solid ${lineColor}`,
+                        }} />
+                      )}
                     </div>
+                  );
+                })}
 
-                    {/* Right bracket arm */}
-                    {!isLast && (
-                      <div style={{
-                        position: 'absolute', right: 0,
-                        top: isTopOfPair ? '50%' : 0,
-                        height: '50%', width: ARM,
-                        borderTop: isTopOfPair ? 'none' : '2px solid var(--color-line-2, #334155)',
-                        borderBottom: isTopOfPair ? '2px solid var(--color-line-2, #334155)' : 'none',
-                        borderRight: '2px solid var(--color-line-2, #334155)',
-                      }} />
-                    )}
+                {/* Conference half-labels overlay — R16 column only */}
+                {split && roundIdx === 0 && (
+                  <div style={{ position: 'absolute', left: 0, right: 0, top: 32, bottom: 0, pointerEvents: 'none' }}>
+                    {/* Conf A badge */}
+                    <div style={{
+                      position: 'absolute', top: 2, left: 4,
+                      fontSize: 9, fontWeight: 800,
+                      color: split.topColor,
+                      textTransform: 'uppercase', letterSpacing: '0.12em',
+                      background: `color-mix(in srgb, ${split.topColor} 18%, transparent)`,
+                      padding: '1px 5px', borderRadius: 3, lineHeight: '14px',
+                      zIndex: 2,
+                    }}>{split.topAbbr}</div>
+
+                    {/* Divider line between conferences */}
+                    <div style={{
+                      position: 'absolute', top: half * BASE_H,
+                      left: 0, right: 0, height: 2,
+                      background: `linear-gradient(to right, ${split.topColor}, ${split.bottomColor})`,
+                      opacity: 0.6,
+                    }} />
+
+                    {/* Conf B badge */}
+                    <div style={{
+                      position: 'absolute', top: half * BASE_H + 4, left: 4,
+                      fontSize: 9, fontWeight: 800,
+                      color: split.bottomColor,
+                      textTransform: 'uppercase', letterSpacing: '0.12em',
+                      background: `color-mix(in srgb, ${split.bottomColor} 18%, transparent)`,
+                      padding: '1px 5px', borderRadius: 3, lineHeight: '14px',
+                      zIndex: 2,
+                    }}>{split.bottomAbbr}</div>
                   </div>
-                );
-              })}
-            </div>
-          );
-        })}
+                )}
+              </div>
+            );
+          })}
+        </div>
       </div>
     </div>
   );
@@ -258,7 +384,7 @@ export function PlayoffsTab({ selectedSports }: { selectedSports: string[] }) {
             )}
           </div>
 
-          <BracketView bracket={bracket} teams={teams} />
+          <BracketView bracket={bracket} teams={teams} split={CONFERENCE_SPLITS[activeSport]} />
 
           {/* Bonus legend */}
           <div className="pt-3 border-t border-line flex flex-wrap gap-x-5 gap-y-1">
