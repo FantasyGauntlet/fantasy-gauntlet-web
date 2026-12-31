@@ -464,6 +464,9 @@ export default function AdminPage() {
   const [bracketLoading, setBracketLoading] = useState(false);
   const [bracketSaving, setBracketSaving] = useState(false);
   const [bracketStatus, setBracketStatus] = useState<{ status: 'idle' | 'success' | 'error'; message: string }>({ status: 'idle', message: '' });
+  const [bracketEditSlot, setBracketEditSlot] = useState<{ round: BracketRoundKey; idx: number } | null>(null);
+  const [bracketSearchQuery, setBracketSearchQuery] = useState('');
+  const BRACKET_BASE_H = 44; // px per R16 slot; doubles each round
 
   // PL bonus config
   const [plEnabled, setPlEnabled] = useState(false);
@@ -3137,31 +3140,157 @@ export default function AdminPage() {
             {bracketLoading ? (
               <div className="flex items-center gap-2 text-sm text-copy-3"><Spinner /> Loading bracket…</div>
             ) : (
-              <div className="bg-card border border-line rounded-2xl p-6 space-y-4">
+              <div className="bg-card border border-line rounded-2xl p-6 space-y-5">
+                {/* Click-outside overlay to close search */}
+                {bracketEditSlot && (
+                  <div style={{ position: 'fixed', inset: 0, zIndex: 40 }} onClick={() => setBracketEditSlot(null)} />
+                )}
+
                 <div className="overflow-x-auto">
-                  <div className="flex gap-4 min-w-max">
-                    {ROUND_CONFIG.map(round => (
-                      <div key={round.key} className="flex flex-col gap-2" style={{ width: 160 }}>
-                        <div className="text-xs font-semibold text-copy-3 uppercase tracking-wide mb-1">{round.label}</div>
-                        {Array.from({ length: round.slots }).map((_, idx) => (
-                          <select
-                            key={idx}
-                            value={bracketRounds[round.key as BracketRoundKey][idx] ?? ''}
-                            onChange={e => setBracketSlot(round.key as BracketRoundKey, idx, e.target.value)}
-                            className="bg-field border border-line-2 rounded-lg px-2 py-1.5 text-xs text-copy focus:outline-none focus:border-brand w-full"
-                          >
-                            <option value="">— empty —</option>
-                            {bracketTeams.map(t => (
-                              <option key={t.id} value={t.id}>{t.name}</option>
-                            ))}
-                          </select>
-                        ))}
-                      </div>
-                    ))}
+                  <div style={{ display: 'flex', minWidth: 'max-content' }}>
+                    {ROUND_CONFIG.map((round, roundIdx) => {
+                      const slotH = BRACKET_BASE_H * Math.pow(2, roundIdx);
+                      const isLast = roundIdx === ROUND_CONFIG.length - 1;
+                      const ARM = 16;
+                      const COL_W = 184;
+                      return (
+                        <div key={round.key} style={{ width: COL_W, display: 'flex', flexDirection: 'column' }}>
+                          {/* Column header */}
+                          <div style={{ height: 28, display: 'flex', alignItems: 'center', paddingLeft: roundIdx > 0 ? ARM : 0 }}>
+                            <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--color-copy-3, #94a3b8)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
+                              {round.label}
+                            </span>
+                          </div>
+
+                          {Array.from({ length: round.slots }).map((_, idx) => {
+                            const isTopOfPair = idx % 2 === 0;
+                            const roundKey = round.key as BracketRoundKey;
+                            const teamId = bracketRounds[roundKey][idx] ?? '';
+                            const teamName = bracketTeams.find(t => t.id === teamId)?.name ?? '';
+                            const isEditing = bracketEditSlot?.round === roundKey && bracketEditSlot?.idx === idx;
+                            const filteredTeams = bracketTeams.filter(t =>
+                              !bracketSearchQuery || t.name.toLowerCase().includes(bracketSearchQuery.toLowerCase())
+                            );
+
+                            return (
+                              <div
+                                key={idx}
+                                style={{ height: slotH, position: 'relative', display: 'flex', alignItems: 'center' }}
+                              >
+                                {/* Left stem */}
+                                {roundIdx > 0 && (
+                                  <div style={{
+                                    position: 'absolute', left: 0, top: '50%',
+                                    width: ARM, height: 2,
+                                    background: 'var(--color-line-2, #334155)',
+                                    transform: 'translateY(-1px)',
+                                  }} />
+                                )}
+
+                                {/* Team card */}
+                                <div style={{ position: 'relative', flex: 1, paddingLeft: roundIdx > 0 ? ARM : 0, paddingRight: isLast ? 0 : ARM }}>
+                                  <button
+                                    onClick={() => {
+                                      setBracketEditSlot(isEditing ? null : { round: roundKey, idx });
+                                      setBracketSearchQuery('');
+                                    }}
+                                    style={{
+                                      width: '100%', textAlign: 'left',
+                                      padding: '5px 28px 5px 9px',
+                                      borderRadius: 7,
+                                      border: isEditing ? '2px solid var(--color-brand, #6366f1)' : '1px solid var(--color-line-2, #334155)',
+                                      background: teamId ? 'var(--color-card, #1e293b)' : 'var(--color-field, #0f172a)',
+                                      cursor: 'pointer',
+                                      position: 'relative',
+                                      transition: 'border-color 0.15s',
+                                    }}
+                                  >
+                                    <span style={{ fontSize: 11, fontWeight: teamId ? 600 : 400, color: teamId ? 'var(--color-copy, #e2e8f0)' : 'var(--color-copy-3, #64748b)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', display: 'block' }}>
+                                      {teamName || '— Select —'}
+                                    </span>
+                                    {teamId && (
+                                      <span
+                                        role="button"
+                                        onClick={e => { e.stopPropagation(); setBracketSlot(roundKey, idx, ''); setBracketEditSlot(null); }}
+                                        style={{ position: 'absolute', right: 7, top: '50%', transform: 'translateY(-50%)', fontSize: 15, lineHeight: 1, color: 'var(--color-copy-3, #64748b)', cursor: 'pointer', userSelect: 'none' }}
+                                      >×</span>
+                                    )}
+                                  </button>
+
+                                  {/* Search dropdown */}
+                                  {isEditing && (
+                                    <div style={{
+                                      position: 'absolute',
+                                      top: 'calc(100% + 4px)',
+                                      left: 0, right: 0,
+                                      zIndex: 50,
+                                      background: 'var(--color-card, #1e293b)',
+                                      border: '1px solid var(--color-brand, #6366f1)',
+                                      borderRadius: 10,
+                                      boxShadow: '0 12px 32px rgba(0,0,0,0.5)',
+                                      overflow: 'hidden',
+                                      minWidth: 180,
+                                    }}>
+                                      <input
+                                        autoFocus
+                                        value={bracketSearchQuery}
+                                        onChange={e => setBracketSearchQuery(e.target.value)}
+                                        onClick={e => e.stopPropagation()}
+                                        placeholder="Search teams…"
+                                        style={{
+                                          width: '100%', padding: '7px 10px',
+                                          background: 'var(--color-field, #0f172a)',
+                                          border: 'none', borderBottom: '1px solid var(--color-line-2, #334155)',
+                                          color: 'var(--color-copy, #e2e8f0)', fontSize: 12, outline: 'none',
+                                          boxSizing: 'border-box',
+                                        }}
+                                      />
+                                      <div style={{ maxHeight: 200, overflowY: 'auto' }}>
+                                        <button
+                                          onClick={e => { e.stopPropagation(); setBracketSlot(roundKey, idx, ''); setBracketEditSlot(null); }}
+                                          style={{ width: '100%', textAlign: 'left', padding: '6px 10px', fontSize: 11, color: 'var(--color-copy-3, #64748b)', background: 'transparent', border: 'none', cursor: 'pointer', display: 'block' }}
+                                        >— Clear —</button>
+                                        {filteredTeams.length === 0 && (
+                                          <div style={{ padding: '6px 10px', fontSize: 11, color: 'var(--color-copy-3, #64748b)' }}>No matches</div>
+                                        )}
+                                        {filteredTeams.map(t => (
+                                          <button
+                                            key={t.id}
+                                            onClick={e => { e.stopPropagation(); setBracketSlot(roundKey, idx, t.id); setBracketEditSlot(null); }}
+                                            style={{
+                                              width: '100%', textAlign: 'left', padding: '6px 10px',
+                                              fontSize: 11, color: t.id === teamId ? 'var(--color-brand, #6366f1)' : 'var(--color-copy, #e2e8f0)',
+                                              fontWeight: t.id === teamId ? 600 : 400,
+                                              background: 'transparent', border: 'none', cursor: 'pointer', display: 'block',
+                                            }}
+                                          >{t.name}</button>
+                                        ))}
+                                      </div>
+                                    </div>
+                                  )}
+                                </div>
+
+                                {/* Right bracket arm */}
+                                {!isLast && (
+                                  <div style={{
+                                    position: 'absolute', right: 0,
+                                    top: isTopOfPair ? '50%' : 0,
+                                    height: '50%', width: ARM,
+                                    borderTop: isTopOfPair ? 'none' : '2px solid var(--color-line-2, #334155)',
+                                    borderBottom: isTopOfPair ? '2px solid var(--color-line-2, #334155)' : 'none',
+                                    borderRight: '2px solid var(--color-line-2, #334155)',
+                                  }} />
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
 
-                <div className="flex items-center gap-4 pt-2">
+                <div className="flex items-center gap-4 pt-1">
                   <button
                     onClick={saveBracket}
                     disabled={bracketSaving || !bracketSeason}
@@ -3178,15 +3307,15 @@ export default function AdminPage() {
                 </div>
 
                 {/* Bonus legend */}
-                <div className="pt-2 border-t border-line flex flex-wrap gap-x-6 gap-y-1">
+                <div className="pt-3 border-t border-line flex flex-wrap gap-x-6 gap-y-1">
                   {[
-                    { label: 'R16 → QF (1st win)', pts: 10 },
-                    { label: 'QF → SF (2nd win)', pts: 15 },
-                    { label: 'SF → Final (3rd win)', pts: 25 },
+                    { label: 'R16 → QF', pts: 10 },
+                    { label: 'QF → SF', pts: 15 },
+                    { label: 'SF → Final', pts: 25 },
                     { label: 'Champion', pts: 50 },
                   ].map(r => (
                     <span key={r.label} className="text-xs text-copy-3">
-                      <span className="font-semibold text-copy-2">{r.label}</span> → +{r.pts} pts
+                      <span className="font-semibold text-copy-2">{r.label}</span> +{r.pts} pts
                     </span>
                   ))}
                 </div>
