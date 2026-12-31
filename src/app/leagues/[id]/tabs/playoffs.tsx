@@ -46,9 +46,9 @@ const CONFERENCE_SPLITS: Partial<Record<string, ConferenceSplit>> = {
   },
   mlb: {
     topLabel: 'American League', topAbbr: 'AL',
-    topColor: '#002D72', topBg: 'rgba(0,45,114,0.07)',
+    topColor: '#C41230', topBg: 'rgba(196,18,48,0.07)',
     bottomLabel: 'National League', bottomAbbr: 'NL',
-    bottomColor: '#C41230', bottomBg: 'rgba(196,18,48,0.07)',
+    bottomColor: '#002D72', bottomBg: 'rgba(0,45,114,0.07)',
   },
   nba: {
     topLabel: 'Eastern Conference', topAbbr: 'East',
@@ -152,41 +152,30 @@ function BracketView({ bracket, teams, split }: {
 
   return (
     <div>
-      {/* Conference header legend */}
+      {/* Conference header — stacked top/bottom to match bracket halves */}
       {split && (
-        <div style={{ display: 'flex', gap: 8, marginBottom: 12, alignItems: 'center' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 2, marginBottom: 14 }}>
           <div style={{
-            flex: 1, background: split.topBg,
+            background: split.topBg,
             border: `1px solid ${split.topColor}`,
-            borderRadius: 6, padding: '5px 10px',
-            display: 'flex', alignItems: 'center', gap: 7,
+            borderRadius: '8px 8px 2px 2px',
+            padding: '7px 14px',
+            display: 'flex', alignItems: 'center', gap: 8,
           }}>
-            <span style={{
-              width: 10, height: 10, borderRadius: '50%',
-              background: split.topColor, flexShrink: 0,
-              display: 'inline-block',
-            }} />
-            <span style={{ fontSize: 12, fontWeight: 700, color: split.topColor, letterSpacing: '0.03em' }}>
-              {split.topLabel}
-            </span>
+            <span style={{ width: 8, height: 8, borderRadius: '50%', background: split.topColor, display: 'inline-block', flexShrink: 0 }} />
+            <span style={{ fontSize: 13, fontWeight: 700, color: split.topColor, letterSpacing: '0.03em' }}>{split.topLabel}</span>
+            <span style={{ fontSize: 10, color: 'var(--color-copy-3, #64748b)', marginLeft: 'auto' }}>Top half of bracket</span>
           </div>
-          <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--color-copy-3, #64748b)', padding: '0 4px' }}>
-            vs
-          </span>
           <div style={{
-            flex: 1, background: split.bottomBg,
+            background: split.bottomBg,
             border: `1px solid ${split.bottomColor}`,
-            borderRadius: 6, padding: '5px 10px',
-            display: 'flex', alignItems: 'center', gap: 7,
+            borderRadius: '2px 2px 8px 8px',
+            padding: '7px 14px',
+            display: 'flex', alignItems: 'center', gap: 8,
           }}>
-            <span style={{
-              width: 10, height: 10, borderRadius: '50%',
-              background: split.bottomColor, flexShrink: 0,
-              display: 'inline-block',
-            }} />
-            <span style={{ fontSize: 12, fontWeight: 700, color: split.bottomColor, letterSpacing: '0.03em' }}>
-              {split.bottomLabel}
-            </span>
+            <span style={{ width: 8, height: 8, borderRadius: '50%', background: split.bottomColor, display: 'inline-block', flexShrink: 0 }} />
+            <span style={{ fontSize: 13, fontWeight: 700, color: split.bottomColor, letterSpacing: '0.03em' }}>{split.bottomLabel}</span>
+            <span style={{ fontSize: 10, color: 'var(--color-copy-3, #64748b)', marginLeft: 'auto' }}>Bottom half of bracket</span>
           </div>
         </div>
       )}
@@ -252,39 +241,9 @@ function BracketView({ bracket, teams, split }: {
                   );
                 })}
 
-                {/* Conference half-labels overlay — R16 column only */}
+                {/* Gradient divider line between conference halves — R16 column only */}
                 {split && roundIdx === 0 && (
-                  <div style={{ position: 'absolute', left: 0, right: 0, top: 32, bottom: 0, pointerEvents: 'none' }}>
-                    {/* Conf A badge */}
-                    <div style={{
-                      position: 'absolute', top: 2, left: 4,
-                      fontSize: 9, fontWeight: 800,
-                      color: split.topColor,
-                      textTransform: 'uppercase', letterSpacing: '0.12em',
-                      background: `color-mix(in srgb, ${split.topColor} 18%, transparent)`,
-                      padding: '1px 5px', borderRadius: 3, lineHeight: '14px',
-                      zIndex: 2,
-                    }}>{split.topAbbr}</div>
-
-                    {/* Divider line between conferences */}
-                    <div style={{
-                      position: 'absolute', top: half * BASE_H,
-                      left: 0, right: 0, height: 2,
-                      background: `linear-gradient(to right, ${split.topColor}, ${split.bottomColor})`,
-                      opacity: 0.6,
-                    }} />
-
-                    {/* Conf B badge */}
-                    <div style={{
-                      position: 'absolute', top: half * BASE_H + 4, left: 4,
-                      fontSize: 9, fontWeight: 800,
-                      color: split.bottomColor,
-                      textTransform: 'uppercase', letterSpacing: '0.12em',
-                      background: `color-mix(in srgb, ${split.bottomColor} 18%, transparent)`,
-                      padding: '1px 5px', borderRadius: 3, lineHeight: '14px',
-                      zIndex: 2,
-                    }}>{split.bottomAbbr}</div>
-                  </div>
+                  <div style={{ position: 'absolute', left: 0, right: 0, top: 32 + half * BASE_H, height: 2, pointerEvents: 'none', background: `linear-gradient(to right, ${split.topColor}, ${split.bottomColor})`, opacity: 0.7 }} />
                 )}
               </div>
             );
