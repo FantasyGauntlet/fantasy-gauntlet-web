@@ -148,8 +148,8 @@ export interface ScoreboardGame {
   awayTeamId: string; awayName: string; awayShortName: string; awayLogo: string | null; awayScore: string | null;
 }
 
-export type Tab = 'standings' | 'roster' | 'waivers' | 'transaction-counter' | 'auction-summary' | 'home' | 'history' | 'rules' | 'activity' | 'commissioner' | 'user-management' | 'games' | 'insights';
-export const VALID_TABS: Tab[] = ['standings', 'roster', 'waivers', 'transaction-counter', 'auction-summary', 'home', 'history', 'rules', 'activity', 'commissioner', 'user-management', 'games', 'insights'];
+export type Tab = 'standings' | 'roster' | 'waivers' | 'transaction-counter' | 'auction-summary' | 'home' | 'history' | 'rules' | 'activity' | 'commissioner' | 'user-management' | 'games' | 'insights' | 'playoffs';
+export const VALID_TABS: Tab[] = ['standings', 'roster', 'waivers', 'transaction-counter', 'auction-summary', 'home', 'history', 'rules', 'activity', 'commissioner', 'user-management', 'games', 'insights', 'playoffs'];
 
 export interface InsightEntry {
   teamId: string;

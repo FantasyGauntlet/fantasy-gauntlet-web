@@ -1251,7 +1251,7 @@ export default function AdminPage() {
         );
       })()}
 
-      <main className="max-w-3xl mx-auto px-4 py-8">
+      <main className="max-w-7xl mx-auto px-6 py-8">
         <div className="mb-6">
           <h1 className="text-2xl font-bold text-copy">Admin Panel</h1>
           <p className="text-copy-3 text-sm mt-1">Signed in as {user?.email}</p>

@@ -21,6 +21,7 @@ import { CommissionerTab } from './tabs/commissioner';
 import { UserManagementTab } from './tabs/user-management';
 import { GameCenterTab } from './tabs/game-center';
 import { InsightsTab } from './tabs/insights';
+import { PlayoffsTab } from './tabs/playoffs';
 
 export default function LeaguePage() {
   const { id } = useParams<{ id: string }>();
@@ -343,6 +344,19 @@ export default function LeaguePage() {
             }`}
           >
             Insights
+          </button>
+        )}
+
+        {(league.state === 'active' || league.state === 'completed') && (
+          <button
+            onClick={() => switchTab('playoffs')}
+            className={`px-2.5 sm:px-4 py-2 sm:py-2.5 text-xs sm:text-sm font-medium transition-colors -mb-px border-b-2 ${
+              tab === 'playoffs'
+                ? 'border-brand text-brand'
+                : 'border-transparent text-copy-3 hover:text-copy-2 hover:border-line-2'
+            }`}
+          >
+            Playoffs
           </button>
         )}
 
@@ -736,6 +750,11 @@ export default function LeaguePage() {
       {mountedTabs.has('insights') && (
         <div className={tab !== 'insights' ? 'hidden' : ''}>
           <InsightsTab leagueId={id} />
+        </div>
+      )}
+      {mountedTabs.has('playoffs') && (
+        <div className={tab !== 'playoffs' ? 'hidden' : ''}>
+          <PlayoffsTab selectedSports={league.selectedSports ?? []} />
         </div>
       )}
       {mountedTabs.has('commissioner') && isCommissioner && (
