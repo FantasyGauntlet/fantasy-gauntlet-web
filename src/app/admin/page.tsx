@@ -467,7 +467,7 @@ export default function AdminPage() {
   const [bracketStatus, setBracketStatus] = useState<{ status: 'idle' | 'success' | 'error'; message: string }>({ status: 'idle', message: '' });
   const [bracketEditSlot, setBracketEditSlot] = useState<{ round: BracketRoundKey; idx: number } | null>(null);
   const [bracketSearchQuery, setBracketSearchQuery] = useState('');
-  const BRACKET_BASE_H = 44; // px per R16 slot; doubles each round
+  const BRACKET_BASE_H = 56; // px per R16 slot; doubles each round
 
   // Returns the teams selectable for a given slot (filtered to parent-round winners)
   function getAvailableTeamsForSlot(roundKey: BracketRoundKey, idx: number): Team[] {
@@ -3254,13 +3254,13 @@ export default function AdminPage() {
                   <div style={{ position: 'fixed', inset: 0, zIndex: 40 }} onClick={() => setBracketEditSlot(null)} />
                 )}
 
-                <div className="overflow-x-auto">
-                  <div style={{ display: 'flex', minWidth: 'max-content' }}>
+                <div>
+                  <div style={{ display: 'flex', width: '100%' }}>
                     {ROUND_CONFIG.map((round, roundIdx) => {
                       const slotH = BRACKET_BASE_H * Math.pow(2, roundIdx);
                       const isLast = roundIdx === ROUND_CONFIG.length - 1;
-                      const ARM = 16;
-                      const COL_W = 184;
+                      const ARM = 20;
+                      const COL_W = 210;
                       return (
                         <div key={round.key} style={{ width: COL_W, display: 'flex', flexDirection: 'column' }}>
                           {/* Column header */}
