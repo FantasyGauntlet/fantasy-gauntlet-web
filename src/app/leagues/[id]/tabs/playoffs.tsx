@@ -149,106 +149,148 @@ function BracketView({ bracket, teams, split }: {
 }) {
   const ARM = 16;
   const COL_W = 192;
+  // Height of the conference label row inserted above each bracket half
+  const CONF_H = split ? 22 : 0;
+
+  function renderSlot(
+    roundKey: RoundKey,
+    roundIdx: number,
+    idx: number,
+    teamId: string,
+    lineColor: string,
+    slotBg: string | undefined,
+    isLast: boolean,
+    // extend the right arm into an adjacent spacer so the Final arm spans the conf gap
+    armExtendPx = 0,
+  ) {
+    const slotH = BASE_H * Math.pow(2, roundIdx);
+    const isTopOfPair = idx % 2 === 0;
+
+    const armTop = isTopOfPair
+      ? '50%'
+      : armExtendPx > 0 ? `-${armExtendPx}px` : '0';
+    const armHeight = armExtendPx > 0
+      ? `calc(50% + ${armExtendPx}px)`
+      : '50%';
+
+    return (
+      <div key={idx} style={{ height: slotH, position: 'relative', display: 'flex', alignItems: 'center', background: slotBg }}>
+        {roundIdx > 0 && (
+          <div style={{ position: 'absolute', left: 0, top: '50%', width: ARM, height: 2, background: lineColor, transform: 'translateY(-1px)' }} />
+        )}
+        <div style={{ flex: 1, paddingLeft: roundIdx > 0 ? ARM : 0, paddingRight: isLast ? 0 : ARM }}>
+          <TeamCard teamId={teamId} teams={teams} roundKey={roundKey} isChampion={isLast && !!teamId} />
+        </div>
+        {!isLast && (
+          <div style={{
+            position: 'absolute', right: 0,
+            top: armTop,
+            height: armHeight,
+            width: ARM,
+            borderTop: isTopOfPair ? 'none' : `2px solid ${lineColor}`,
+            borderBottom: isTopOfPair ? `2px solid ${lineColor}` : 'none',
+            borderRight: `2px solid ${lineColor}`,
+          }} />
+        )}
+      </div>
+    );
+  }
 
   return (
-    <div>
-      {/* Conference header — stacked top/bottom to match bracket halves */}
-      {split && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 2, marginBottom: 14 }}>
-          <div style={{
-            background: split.topBg,
-            border: `1px solid ${split.topColor}`,
-            borderRadius: '8px 8px 2px 2px',
-            padding: '7px 14px',
-            display: 'flex', alignItems: 'center', gap: 8,
-          }}>
-            <span style={{ width: 8, height: 8, borderRadius: '50%', background: split.topColor, display: 'inline-block', flexShrink: 0 }} />
-            <span style={{ fontSize: 13, fontWeight: 700, color: split.topColor, letterSpacing: '0.03em' }}>{split.topLabel}</span>
-            <span style={{ fontSize: 10, color: 'var(--color-copy-3, #64748b)', marginLeft: 'auto' }}>Top half of bracket</span>
-          </div>
-          <div style={{
-            background: split.bottomBg,
-            border: `1px solid ${split.bottomColor}`,
-            borderRadius: '2px 2px 8px 8px',
-            padding: '7px 14px',
-            display: 'flex', alignItems: 'center', gap: 8,
-          }}>
-            <span style={{ width: 8, height: 8, borderRadius: '50%', background: split.bottomColor, display: 'inline-block', flexShrink: 0 }} />
-            <span style={{ fontSize: 13, fontWeight: 700, color: split.bottomColor, letterSpacing: '0.03em' }}>{split.bottomLabel}</span>
-            <span style={{ fontSize: 10, color: 'var(--color-copy-3, #64748b)', marginLeft: 'auto' }}>Bottom half of bracket</span>
-          </div>
-        </div>
-      )}
+    <div style={{ overflowX: 'auto', paddingBottom: 16 }}>
+      <div style={{ display: 'flex', minWidth: 'max-content' }}>
+        {ROUND_KEYS.map((roundKey, roundIdx) => {
+          const slots = ROUND_SLOTS[roundKey];
+          const slotH = BASE_H * Math.pow(2, roundIdx);
+          const isLast = roundIdx === ROUND_KEYS.length - 1;
+          const teamIds: string[] = bracket.rounds[roundKey] ?? Array(slots).fill('');
+          const half = Math.floor(slots / 2);
+          const isChampion = slots === 1;
+          // The Final column (slots=2) has only 1 slot per half separated by the CONF_H spacer;
+          // extend each arm by CONF_H/2 so the vertical bracket line meets in the middle.
+          const finalArmExt = (split && slots === 2 && !isLast) ? CONF_H / 2 : 0;
 
-      <div style={{ overflowX: 'auto', paddingBottom: 16 }}>
-        <div style={{ display: 'flex', minWidth: 'max-content' }}>
-          {ROUND_KEYS.map((roundKey, roundIdx) => {
-            const slots = ROUND_SLOTS[roundKey];
-            const slotH = BASE_H * Math.pow(2, roundIdx);
-            const isLast = roundIdx === ROUND_KEYS.length - 1;
-            const teamIds: string[] = bracket.rounds[roundKey] ?? Array(slots).fill('');
-            const half = Math.floor(slots / 2);
-
-            return (
-              <div key={roundKey} style={{ width: COL_W, display: 'flex', flexDirection: 'column', position: 'relative' }}>
-                {/* Column header */}
-                <div style={{ height: 32, display: 'flex', alignItems: 'center', paddingLeft: roundIdx > 0 ? ARM : 0 }}>
-                  <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--color-copy-3, #94a3b8)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
-                    {ROUND_LABELS[roundKey]}
-                  </span>
-                </div>
-
-                {Array.from({ length: slots }).map((_, idx) => {
-                  const teamId = teamIds[idx] ?? '';
-                  const isTopOfPair = idx % 2 === 0;
-                  const isTopHalf = split && slots > 1 ? idx < half : false;
-                  const lineColor = (split && slots > 1)
-                    ? (isTopHalf ? split.topColor : split.bottomColor)
-                    : 'var(--color-line-2, #334155)';
-                  const slotBg = (split && !isLast && slots > 1)
-                    ? (isTopHalf ? split.topBg : split.bottomBg)
-                    : undefined;
-
-                  return (
-                    <div key={idx} style={{ height: slotH, position: 'relative', display: 'flex', alignItems: 'center', background: slotBg }}>
-                      {/* Left stem */}
-                      {roundIdx > 0 && (
-                        <div style={{
-                          position: 'absolute', left: 0, top: '50%',
-                          width: ARM, height: 2,
-                          background: lineColor,
-                          transform: 'translateY(-1px)',
-                        }} />
-                      )}
-
-                      {/* Card */}
-                      <div style={{ flex: 1, paddingLeft: roundIdx > 0 ? ARM : 0, paddingRight: isLast ? 0 : ARM }}>
-                        <TeamCard teamId={teamId} teams={teams} roundKey={roundKey} isChampion={isLast && !!teamId} />
-                      </div>
-
-                      {/* Right bracket arm */}
-                      {!isLast && (
-                        <div style={{
-                          position: 'absolute', right: 0,
-                          top: isTopOfPair ? '50%' : 0,
-                          height: '50%', width: ARM,
-                          borderTop: isTopOfPair ? 'none' : `2px solid ${lineColor}`,
-                          borderBottom: isTopOfPair ? `2px solid ${lineColor}` : 'none',
-                          borderRight: `2px solid ${lineColor}`,
-                        }} />
-                      )}
-                    </div>
-                  );
-                })}
-
-                {/* Gradient divider line between conference halves — R16 column only */}
-                {split && roundIdx === 0 && (
-                  <div style={{ position: 'absolute', left: 0, right: 0, top: 32 + half * BASE_H, height: 2, pointerEvents: 'none', background: `linear-gradient(to right, ${split.topColor}, ${split.bottomColor})`, opacity: 0.7 }} />
-                )}
+          return (
+            <div key={roundKey} style={{ width: COL_W, display: 'flex', flexDirection: 'column' }}>
+              {/* Round label */}
+              <div style={{ height: 32, display: 'flex', alignItems: 'center', paddingLeft: roundIdx > 0 ? ARM : 0 }}>
+                <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--color-copy-3, #94a3b8)', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
+                  {ROUND_LABELS[roundKey]}
+                </span>
               </div>
-            );
-          })}
-        </div>
+
+              {isChampion ? (
+                // Champion column: padded so slot center aligns with the bracket midpoint
+                <>
+                  <div style={{ height: CONF_H + CONF_H / 2 }} />
+                  <div style={{ height: slotH, position: 'relative', display: 'flex', alignItems: 'center' }}>
+                    <div style={{ position: 'absolute', left: 0, top: '50%', width: ARM, height: 2, background: 'var(--color-line-2, #334155)', transform: 'translateY(-1px)' }} />
+                    <div style={{ flex: 1, paddingLeft: ARM }}>
+                      <TeamCard teamId={teamIds[0] ?? ''} teams={teams} roundKey={roundKey} isChampion={!!(teamIds[0])} />
+                    </div>
+                  </div>
+                  <div style={{ height: CONF_H / 2 }} />
+                </>
+              ) : (
+                <>
+                  {/* Conference A label row (only shown in R16 column; invisible spacer elsewhere) */}
+                  <div style={{
+                    height: CONF_H,
+                    display: 'flex', alignItems: 'center',
+                    paddingLeft: 6,
+                    ...(split && roundIdx === 0 ? {
+                      background: split.topBg,
+                      borderLeft: `3px solid ${split.topColor}`,
+                    } : {}),
+                  }}>
+                    {split && roundIdx === 0 && (
+                      <span style={{ fontSize: 10, fontWeight: 700, color: split.topColor, textTransform: 'uppercase', letterSpacing: '0.07em', whiteSpace: 'nowrap' }}>
+                        {split.topLabel}
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Top half slots */}
+                  {Array.from({ length: half }).map((_, i) => {
+                    const teamId = teamIds[i] ?? '';
+                    const lineColor = split ? split.topColor : 'var(--color-line-2, #334155)';
+                    const slotBg = split ? split.topBg : undefined;
+                    const ext = i === half - 1 ? finalArmExt : 0;
+                    return renderSlot(roundKey, roundIdx, i, teamId, lineColor, slotBg, false, ext);
+                  })}
+
+                  {/* Conference B label row (only shown in R16 column; invisible spacer elsewhere) */}
+                  <div style={{
+                    height: CONF_H,
+                    display: 'flex', alignItems: 'center',
+                    paddingLeft: 6,
+                    ...(split && roundIdx === 0 ? {
+                      background: split.bottomBg,
+                      borderLeft: `3px solid ${split.bottomColor}`,
+                      borderTop: `2px solid color-mix(in srgb, ${split.topColor} 40%, ${split.bottomColor} 60%)`,
+                    } : {}),
+                  }}>
+                    {split && roundIdx === 0 && (
+                      <span style={{ fontSize: 10, fontWeight: 700, color: split.bottomColor, textTransform: 'uppercase', letterSpacing: '0.07em', whiteSpace: 'nowrap' }}>
+                        {split.bottomLabel}
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Bottom half slots */}
+                  {Array.from({ length: half }).map((_, i) => {
+                    const idx = half + i;
+                    const teamId = teamIds[idx] ?? '';
+                    const lineColor = split ? split.bottomColor : 'var(--color-line-2, #334155)';
+                    const slotBg = split ? split.bottomBg : undefined;
+                    const ext = i === 0 ? finalArmExt : 0;
+                    return renderSlot(roundKey, roundIdx, idx, teamId, lineColor, slotBg, false, ext);
+                  })}
+                </>
+              )}
+            </div>
+          );
+        })}
       </div>
     </div>
   );
