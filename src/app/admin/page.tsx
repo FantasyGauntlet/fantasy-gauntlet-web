@@ -487,16 +487,10 @@ export default function AdminPage() {
   useEffect(() => {
     if (tab !== 'playoffs' || bracketSport !== 'premier-league') return;
     setPlStandingsLoading(true);
-    Promise.all([
-      fetch(`${BASE}/sports/leagues/premier-league/teams`).then(r => r.json()).catch(() => []),
-      fetch(`${BASE}/sports/leagues/premier-league/records`).then(r => r.json()).catch(() => []),
-    ]).then(([teams, records]: [Team[], Array<{ teamId: string; wins: number; draws: number; losses: number }>]) => {
-      const nameMap = Object.fromEntries(teams.map(t => [t.id, t.name]));
-      const rows = records
-        .map(r => ({ ...r, name: nameMap[r.teamId] ?? r.teamId, points: r.wins * 3 + r.draws }))
-        .sort((a, b) => b.points - a.points || b.wins - a.wins);
-      setPlStandings(rows);
-    }).finally(() => setPlStandingsLoading(false));
+    api.get<PLRecord[]>('/admin/pl-standings')
+      .then(setPlStandings)
+      .catch(() => {})
+      .finally(() => setPlStandingsLoading(false));
   }, [tab, bracketSport]);
 
   // PL bonus config
@@ -3227,8 +3221,9 @@ export default function AdminPage() {
                       <tbody>
                         {plStandings.map((r, i) => {
                           const pos = i + 1;
-                          const bonusPts = pos <= 2 ? 50 : pos <= 4 ? 40 : pos <= 8 ? 10 : 0;
-                          const bonusLabel = pos <= 2 ? '+50 pts' : pos <= 4 ? '+40 pts' : pos <= 8 ? '+10 pts' : '—';
+                          // cumulative: top 8 = +10, top 4 = +10+15, top 2 = +10+15+25
+                          const bonusPts = pos <= 2 ? 50 : pos <= 4 ? 25 : pos <= 8 ? 10 : 0;
+                          const bonusLabel = pos <= 2 ? '+50 pts' : pos <= 4 ? '+25 pts' : pos <= 8 ? '+10 pts' : '—';
                           const rowBg = pos <= 2 ? 'rgba(99,102,241,0.08)' : pos <= 4 ? 'rgba(99,102,241,0.04)' : pos <= 8 ? 'rgba(99,102,241,0.02)' : '';
                           return (
                             <tr key={r.teamId} style={{ background: rowBg }} className="border-b border-line/50 last:border-0">
