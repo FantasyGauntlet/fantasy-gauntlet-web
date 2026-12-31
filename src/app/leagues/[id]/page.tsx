@@ -347,7 +347,7 @@ export default function LeaguePage() {
           </button>
         )}
 
-        {(league.state === 'active' || league.state === 'completed') && (
+        {league.state !== 'draft' && (
           <button
             onClick={() => switchTab('playoffs')}
             className={`px-2.5 sm:px-4 py-2 sm:py-2.5 text-xs sm:text-sm font-medium transition-colors -mb-px border-b-2 ${

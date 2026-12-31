@@ -169,10 +169,26 @@ function BracketView({ bracket, teams }: { bracket: BracketDoc; teams: Record<st
   );
 }
 
-export function PlayoffsTab({ selectedSports }: { selectedSports: string[] }) {
-  const bracketSports = selectedSports.filter(s => BRACKET_SPORTS.includes(s));
+// Show all bracket-eligible sports (not just those in the league)
+const ALL_BRACKET_SPORTS = [
+  { key: 'mlb',             label: 'MLB' },
+  { key: 'nfl',             label: 'NFL' },
+  { key: 'nba',             label: 'NBA' },
+  { key: 'nhl',             label: 'NHL' },
+  { key: 'ucl',             label: 'UCL' },
+  { key: 'ncaa-football',   label: 'NCAAF' },
+  { key: 'ncaa-basketball', label: 'NCAAB' },
+];
 
-  const [activeSport, setActiveSport] = useState<string>(() => bracketSports[0] ?? '');
+export function PlayoffsTab({ selectedSports }: { selectedSports: string[] }) {
+  // Prioritise sports in this league, then show the rest
+  const leagueSports = selectedSports.filter(s => BRACKET_SPORTS.includes(s));
+  const orderedSports = [
+    ...ALL_BRACKET_SPORTS.filter(s => leagueSports.includes(s.key)),
+    ...ALL_BRACKET_SPORTS.filter(s => !leagueSports.includes(s.key)),
+  ];
+
+  const [activeSport, setActiveSport] = useState<string>(orderedSports[0]?.key ?? 'mlb');
   const [bracket, setBracket] = useState<BracketDoc | null>(null);
   const [teams, setTeams] = useState<Record<string, TeamInfo>>({});
   const [loading, setLoading] = useState(false);
@@ -195,40 +211,27 @@ export function PlayoffsTab({ selectedSports }: { selectedSports: string[] }) {
       if (!bracketData || !bracketData.rounds) {
         setEmpty(true);
       } else {
-        // Normalize: backend wraps rounds inside a `rounds` field
         setBracket(bracketData);
       }
     }).finally(() => setLoading(false));
   }, [activeSport]);
 
-  if (bracketSports.length === 0) {
-    return (
-      <div className="flex flex-col items-center justify-center py-20 text-center">
-        <div className="text-4xl mb-3">🏆</div>
-        <p className="text-copy-2 font-medium">No playoff sports in this league</p>
-        <p className="text-copy-3 text-sm mt-1">Playoff brackets are available for UCL, NFL, NBA, NHL, MLB, NCAAF, and NCAAB.</p>
-      </div>
-    );
-  }
-
-  const hasAnyData = bracket && Object.values(bracket.rounds ?? {}).some(arr => arr.some(Boolean));
+  const hasAnyData = bracket && Object.values(bracket.rounds ?? {}).some((arr: unknown) => Array.isArray(arr) && arr.some(Boolean));
 
   return (
     <div className="space-y-5">
       {/* Sport selector */}
-      {bracketSports.length > 1 && (
-        <div className="flex flex-wrap gap-2">
-          {bracketSports.map(s => (
-            <button
-              key={s}
-              onClick={() => setActiveSport(s)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${activeSport === s ? 'bg-brand text-white' : 'bg-field border border-line-2 text-copy-2 hover:border-brand/50'}`}
-            >
-              {formatLeagueName(s)}
-            </button>
-          ))}
-        </div>
-      )}
+      <div className="flex flex-wrap gap-2">
+        {orderedSports.map(s => (
+          <button
+            key={s.key}
+            onClick={() => setActiveSport(s.key)}
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${activeSport === s.key ? 'bg-brand text-white' : 'bg-field border border-line-2 text-copy-2 hover:border-brand/50'}`}
+          >
+            {s.label}
+          </button>
+        ))}
+      </div>
 
       {loading && (
         <div className="flex items-center gap-2 text-sm text-copy-3 py-8"><Spinner /> Loading bracket…</div>
