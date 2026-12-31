@@ -127,6 +127,80 @@ function HighlightCard({ label, sublabel, entry, pts, ptsDollar, isSnake, isFaab
   );
 }
 
+function ManagerBreakdownModal({
+  entries, ownerName, isSnake, withBonuses, onClose, onOpenEntry, showSport,
+}: {
+  entries: InsightEntry[];
+  ownerName: string;
+  isSnake: boolean;
+  withBonuses: boolean;
+  onClose: () => void;
+  onOpenEntry: (e: InsightEntry) => void;
+  showSport?: boolean;
+}) {
+  const effPts = (e: InsightEntry) => e.points + (withBonuses ? e.bonusPoints : 0);
+  const effPtsDollar = (e: InsightEntry) => withBonuses ? (e.totalPointsPerDollar ?? e.pointsPerDollar) : e.pointsPerDollar;
+  const totalPts = entries.reduce((sum, e) => sum + effPts(e), 0);
+  const totalSpend = entries.reduce((sum, e) => sum + (e.price ?? 0), 0);
+  const overallPtsDollar = !isSnake && totalSpend > 0 ? totalPts / totalSpend : null;
+  const sorted = [...entries].sort((a, b) => effPts(b) - effPts(a));
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60" onClick={onClose}>
+      <div className="bg-card border border-line rounded-2xl w-full max-w-md max-h-[80vh] flex flex-col shadow-xl" onClick={e => e.stopPropagation()}>
+        <div className="flex items-start justify-between p-4 border-b border-line flex-shrink-0">
+          <div>
+            <p className="font-semibold text-copy">{ownerName}</p>
+            <p className="text-xs text-copy-3 mt-0.5">Drafted teams</p>
+          </div>
+          <button onClick={onClose} className="text-copy-3 hover:text-copy-2 transition-colors p-1 -mr-1">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+          </button>
+        </div>
+        <div className="overflow-y-auto flex-1">
+          {sorted.map((entry, i) => {
+            const pts = effPts(entry);
+            const pd = effPtsDollar(entry);
+            return (
+              <div key={entry.teamId} onClick={() => onOpenEntry(entry)} className={`flex items-center gap-3 px-4 py-3 cursor-pointer hover:bg-field/50 transition-colors ${i < sorted.length - 1 ? 'border-b border-line' : ''}`}>
+                <TeamLogo logoUrl={entry.logoUrl} name={entry.teamName} size={8} />
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="text-sm font-medium text-copy truncate">{entry.teamName}</span>
+                    {showSport && (
+                      <span className="text-[9px] font-semibold tracking-wide px-1.5 py-0.5 rounded bg-field text-copy-3 uppercase">
+                        {SPORT_LABEL[entry.sportLeagueId] ?? entry.sportLeagueId.toUpperCase()}
+                      </span>
+                    )}
+                    {formBadge(entry.formTag, entry.seasonActive)}
+                  </div>
+                  <div className="mt-0.5 text-xs text-copy-3">
+                    {!isSnake && entry.price != null ? `$${entry.price} paid` : isSnake && entry.draftRound != null ? `Round ${entry.draftRound}` : null}
+                  </div>
+                </div>
+                <div className="text-right flex-shrink-0">
+                  <p className="text-sm font-semibold text-copy tabular-nums">{pts.toFixed(2)} pts</p>
+                  {!isSnake && pd != null && (
+                    <p className="text-xs text-copy-3 tabular-nums">{pd.toFixed(2)} pts/$</p>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+        <div className="border-t border-line p-4 flex items-center justify-between flex-shrink-0">
+          <span className="text-xs text-copy-3">{entries.length} team{entries.length !== 1 ? 's' : ''}{!isSnake && totalSpend > 0 ? ` · $${totalSpend} spent` : ''}</span>
+          <div className="text-right">
+            <span className="text-sm font-semibold text-copy tabular-nums">{totalPts.toFixed(2)} pts</span>
+            {overallPtsDollar != null && (
+              <span className="text-xs text-copy-3 ml-2 tabular-nums">{overallPtsDollar.toFixed(2)} pts/$</span>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function SportSection({ sport, isSnake, isFaab, withBonuses, leagueId }: { sport: { sportLeagueId: string; entries: InsightEntry[] }; isSnake: boolean; isFaab: boolean; withBonuses: boolean; leagueId: string }) {
   const { openProfile } = useTeamProfile();
   const minGames = MIN_GAMES[sport.sportLeagueId] ?? 3;
@@ -181,11 +255,11 @@ function SportSection({ sport, isSnake, isFaab, withBonuses, leagueId }: { sport
 
   // Owner rankings — group currently-owned drafted teams by manager
   const ownerRankings = useMemo(() => {
-    const map = new Map<string, { name: string; pts: number; ptsDollar: number | null; count: number; totalDollar: number }>();
+    const map = new Map<string, { ownerId: string; name: string; pts: number; ptsDollar: number | null; count: number; totalDollar: number }>();
     for (const e of draftedEntries) {
       if (!e.currentOwnerId) continue; // skip dropped
       const key = e.currentOwnerId;
-      const existing = map.get(key) ?? { name: e.currentOwnerName ?? 'Unknown', pts: 0, ptsDollar: null, count: 0, totalDollar: 0 };
+      const existing = map.get(key) ?? { ownerId: key, name: e.currentOwnerName ?? 'Unknown', pts: 0, ptsDollar: null, count: 0, totalDollar: 0 };
       existing.pts += effPts(e);
       existing.count += 1;
       existing.totalDollar += e.price ?? 0;
@@ -200,6 +274,7 @@ function SportSection({ sport, isSnake, isFaab, withBonuses, leagueId }: { sport
     );
   }, [draftedEntries, isSnake, withBonuses]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const [selectedOwnerId, setSelectedOwnerId] = useState<string | null>(null);
   const [sortBy, setSortBy] = useState<'pts' | 'price' | 'value'>('pts');
   const [showWaivers, setShowWaivers] = useState(false);
 
@@ -289,7 +364,7 @@ function SportSection({ sport, isSnake, isFaab, withBonuses, leagueId }: { sport
                   ? Math.round((owner.pts / ownerRankings[0].pts) * 100)
                   : 0;
               return (
-                <div key={owner.name} className={`flex items-center gap-3 px-4 py-2.5 ${i < ownerRankings.length - 1 ? 'border-b border-line' : ''}`}>
+                <div key={owner.ownerId} onClick={() => setSelectedOwnerId(owner.ownerId)} className={`flex items-center gap-3 px-4 py-2.5 cursor-pointer hover:bg-field/40 transition-colors ${i < ownerRankings.length - 1 ? 'border-b border-line' : ''}`}>
                   <span className={`text-xs font-bold w-5 flex-shrink-0 tabular-nums ${isFirst ? 'text-positive' : isLast ? 'text-danger' : 'text-copy-3'}`}>
                     {i + 1}
                   </span>
@@ -312,6 +387,20 @@ function SportSection({ sport, isSnake, isFaab, withBonuses, leagueId }: { sport
           </div>
         </div>
       )}
+
+      {selectedOwnerId && (() => {
+        const owner = ownerRankings.find(o => o.ownerId === selectedOwnerId);
+        return owner ? (
+          <ManagerBreakdownModal
+            entries={draftedEntries.filter(e => e.currentOwnerId === selectedOwnerId)}
+            ownerName={owner.name}
+            isSnake={isSnake}
+            withBonuses={withBonuses}
+            onClose={() => setSelectedOwnerId(null)}
+            onOpenEntry={e => { setSelectedOwnerId(null); openEntry(e); }}
+          />
+        ) : null;
+      })()}
 
       {/* Toggle + sort */}
       <div className="flex items-center justify-between gap-3 mb-3 flex-wrap">
@@ -474,11 +563,11 @@ function AllSportsSection({ data, withBonuses, leagueId }: { data: InsightsData;
   }, [eligible, withBonuses]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const ownerRankings = useMemo(() => {
-    const map = new Map<string, { name: string; pts: number; ptsDollar: number | null; count: number; totalDollar: number }>();
+    const map = new Map<string, { ownerId: string; name: string; pts: number; ptsDollar: number | null; count: number; totalDollar: number }>();
     for (const e of draftedEntries) {
       if (!e.currentOwnerId) continue;
       const key = e.currentOwnerId;
-      const existing = map.get(key) ?? { name: e.currentOwnerName ?? 'Unknown', pts: 0, ptsDollar: null, count: 0, totalDollar: 0 };
+      const existing = map.get(key) ?? { ownerId: key, name: e.currentOwnerName ?? 'Unknown', pts: 0, ptsDollar: null, count: 0, totalDollar: 0 };
       existing.pts += effPts(e);
       existing.count += 1;
       existing.totalDollar += e.price ?? 0;
@@ -492,6 +581,7 @@ function AllSportsSection({ data, withBonuses, leagueId }: { data: InsightsData;
     );
   }, [draftedEntries, data.isSnake, withBonuses]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const [selectedOwnerId, setSelectedOwnerId] = useState<string | null>(null);
   const [sortBy, setSortBy] = useState<'pts' | 'price' | 'value'>('pts');
   const [showWaivers, setShowWaivers] = useState(false);
 
@@ -583,7 +673,7 @@ function AllSportsSection({ data, withBonuses, leagueId }: { data: InsightsData;
                   ? Math.round((owner.pts / ownerRankings[0].pts) * 100)
                   : 0;
               return (
-                <div key={owner.name} className={`flex items-center gap-3 px-4 py-2.5 ${i < ownerRankings.length - 1 ? 'border-b border-line' : ''}`}>
+                <div key={owner.ownerId} onClick={() => setSelectedOwnerId(owner.ownerId)} className={`flex items-center gap-3 px-4 py-2.5 cursor-pointer hover:bg-field/40 transition-colors ${i < ownerRankings.length - 1 ? 'border-b border-line' : ''}`}>
                   <span className={`text-xs font-bold w-5 flex-shrink-0 tabular-nums ${isFirst ? 'text-positive' : isLast ? 'text-danger' : 'text-copy-3'}`}>
                     {i + 1}
                   </span>
@@ -605,6 +695,21 @@ function AllSportsSection({ data, withBonuses, leagueId }: { data: InsightsData;
           </div>
         </div>
       )}
+
+      {selectedOwnerId && (() => {
+        const owner = ownerRankings.find(o => o.ownerId === selectedOwnerId);
+        return owner ? (
+          <ManagerBreakdownModal
+            entries={draftedEntries.filter(e => e.currentOwnerId === selectedOwnerId)}
+            ownerName={owner.name}
+            isSnake={data.isSnake}
+            withBonuses={withBonuses}
+            showSport
+            onClose={() => setSelectedOwnerId(null)}
+            onOpenEntry={e => { setSelectedOwnerId(null); openEntry(e); }}
+          />
+        ) : null;
+      })()}
 
       {/* Toggle + sort */}
       <div className="flex items-center justify-between gap-3 mb-3 flex-wrap">
