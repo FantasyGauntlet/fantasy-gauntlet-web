@@ -427,13 +427,14 @@ export default function AdminPage() {
 
   // ── Playoff Bracket ───────────────────────────────────────────────────────
   const BRACKET_SPORTS = [
-    { key: 'ucl',              label: 'UCL' },
-    { key: 'nfl',              label: 'NFL' },
-    { key: 'nba',              label: 'NBA' },
-    { key: 'nhl',              label: 'NHL' },
-    { key: 'mlb',              label: 'MLB' },
-    { key: 'ncaa-football',    label: 'NCAAF' },
-    { key: 'ncaa-basketball',  label: 'NCAAB' },
+    { key: 'ucl',              label: 'UCL',            isPL: false },
+    { key: 'nfl',              label: 'NFL',            isPL: false },
+    { key: 'nba',              label: 'NBA',            isPL: false },
+    { key: 'nhl',              label: 'NHL',            isPL: false },
+    { key: 'mlb',              label: 'MLB',            isPL: false },
+    { key: 'ncaa-football',    label: 'NCAAF',          isPL: false },
+    { key: 'ncaa-basketball',  label: 'NCAAB',          isPL: false },
+    { key: 'premier-league',   label: 'Premier League', isPL: true  },
   ];
 
   const ROUND_CONFIG = [
@@ -468,6 +469,36 @@ export default function AdminPage() {
   const [bracketSearchQuery, setBracketSearchQuery] = useState('');
   const BRACKET_BASE_H = 44; // px per R16 slot; doubles each round
 
+  // Returns the teams selectable for a given slot (filtered to parent-round winners)
+  function getAvailableTeamsForSlot(roundKey: BracketRoundKey, idx: number): Team[] {
+    const roundIdx = ROUND_CONFIG.findIndex(r => r.key === roundKey);
+    if (roundIdx === 0) return bracketTeams;
+    const prevKey = ROUND_CONFIG[roundIdx - 1].key as BracketRoundKey;
+    const parentIds = [bracketRounds[prevKey][idx * 2], bracketRounds[prevKey][idx * 2 + 1]].filter(Boolean);
+    if (parentIds.length === 0) return [];
+    return bracketTeams.filter(t => parentIds.includes(t.id));
+  }
+
+  // PL table
+  interface PLRecord { teamId: string; name: string; wins: number; draws: number; losses: number; points: number; }
+  const [plStandings, setPlStandings] = useState<PLRecord[]>([]);
+  const [plStandingsLoading, setPlStandingsLoading] = useState(false);
+
+  useEffect(() => {
+    if (tab !== 'playoffs' || bracketSport !== 'premier-league') return;
+    setPlStandingsLoading(true);
+    Promise.all([
+      fetch(`${BASE}/sports/leagues/premier-league/teams`).then(r => r.json()).catch(() => []),
+      fetch(`${BASE}/sports/leagues/premier-league/records`).then(r => r.json()).catch(() => []),
+    ]).then(([teams, records]: [Team[], Array<{ teamId: string; wins: number; draws: number; losses: number }>]) => {
+      const nameMap = Object.fromEntries(teams.map(t => [t.id, t.name]));
+      const rows = records
+        .map(r => ({ ...r, name: nameMap[r.teamId] ?? r.teamId, points: r.wins * 3 + r.draws }))
+        .sort((a, b) => b.points - a.points || b.wins - a.wins);
+      setPlStandings(rows);
+    }).finally(() => setPlStandingsLoading(false));
+  }, [tab, bracketSport]);
+
   // PL bonus config
   const [plEnabled, setPlEnabled] = useState(false);
   const [plConfigLoaded, setPlConfigLoaded] = useState(false);
@@ -485,12 +516,13 @@ export default function AdminPage() {
     }
   }, [tab, plConfigLoaded]);
 
-  // Load teams + seasons when bracketSport changes
+  // Load teams + seasons when bracketSport changes (skip for PL — handled separately)
   useEffect(() => {
     setBracketTeams([]);
     setBracketSeasons([]);
     setBracketSeason('');
     setBracketRounds(emptyRounds());
+    if (bracketSport === 'premier-league') return;
     Promise.all([
       fetch(`${BASE}/sports/leagues/${bracketSport}/teams`).then(r => r.json()).catch(() => []),
       fetch(`${BASE}/sports/leagues/${bracketSport}/seasons`).then(r => r.json()).catch(() => []),
@@ -3136,8 +3168,89 @@ export default function AdminPage() {
               )}
             </div>
 
-            {/* Bracket grid */}
-            {bracketLoading ? (
+            {/* Premier League table view */}
+            {bracketSport === 'premier-league' && (
+              <div className="space-y-4">
+                <div className="bg-card border border-line rounded-2xl p-6 space-y-4">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h3 className="text-sm font-semibold text-copy">Table Bonuses</h3>
+                      <p className="text-xs text-copy-3 mt-0.5">Top 8 → +10 pts · Top 4 → additional +15 pts · Top 2 → additional +25 pts</p>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <button
+                        onClick={togglePLBonus}
+                        disabled={plToggling}
+                        className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none ${plEnabled ? 'bg-brand' : 'bg-field border border-line-2'}`}
+                      >
+                        <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${plEnabled ? 'translate-x-6' : 'translate-x-1'}`} />
+                      </button>
+                      <span className="text-sm text-copy-2">{plEnabled ? 'Enabled' : 'Disabled'}</span>
+                      {plEnabled && (
+                        <button
+                          onClick={recalculatePL}
+                          disabled={plRecalculating}
+                          className="px-3 py-1.5 rounded-lg bg-field border border-line-2 text-xs font-semibold text-copy-2 hover:border-brand/50 disabled:opacity-50 transition-colors flex items-center gap-2"
+                        >
+                          {plRecalculating && <Spinner />}
+                          {plRecalculating ? 'Recalculating…' : 'Recalculate'}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  {plStatus.status !== 'idle' && (
+                    <p className={`text-xs font-medium ${plStatus.status === 'success' ? 'text-green-500' : 'text-red-500'}`}>{plStatus.message}</p>
+                  )}
+                </div>
+
+                {/* PL standings table */}
+                <div className="bg-card border border-line rounded-2xl overflow-hidden">
+                  <div className="px-5 py-3 border-b border-line flex items-center justify-between">
+                    <span className="text-sm font-semibold text-copy">Premier League Table</span>
+                    {plStandingsLoading && <Spinner />}
+                  </div>
+                  {plStandings.length === 0 && !plStandingsLoading ? (
+                    <div className="px-5 py-6 text-xs text-copy-3">No standings data available.</div>
+                  ) : (
+                    <table className="w-full text-xs">
+                      <thead>
+                        <tr className="border-b border-line">
+                          <th className="text-left px-4 py-2 font-semibold text-copy-3 w-8">#</th>
+                          <th className="text-left px-4 py-2 font-semibold text-copy-3">Team</th>
+                          <th className="text-center px-3 py-2 font-semibold text-copy-3">W</th>
+                          <th className="text-center px-3 py-2 font-semibold text-copy-3">D</th>
+                          <th className="text-center px-3 py-2 font-semibold text-copy-3">L</th>
+                          <th className="text-center px-3 py-2 font-semibold text-copy-3">Pts</th>
+                          <th className="text-center px-3 py-2 font-semibold text-copy-3">Bonus</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {plStandings.map((r, i) => {
+                          const pos = i + 1;
+                          const bonusPts = pos <= 2 ? 50 : pos <= 4 ? 40 : pos <= 8 ? 10 : 0;
+                          const bonusLabel = pos <= 2 ? '+50 pts' : pos <= 4 ? '+40 pts' : pos <= 8 ? '+10 pts' : '—';
+                          const rowBg = pos <= 2 ? 'rgba(99,102,241,0.08)' : pos <= 4 ? 'rgba(99,102,241,0.04)' : pos <= 8 ? 'rgba(99,102,241,0.02)' : '';
+                          return (
+                            <tr key={r.teamId} style={{ background: rowBg }} className="border-b border-line/50 last:border-0">
+                              <td className="px-4 py-2.5 text-copy-3 font-medium">{pos}</td>
+                              <td className="px-4 py-2.5 font-medium text-copy">{r.name || r.teamId}</td>
+                              <td className="px-3 py-2.5 text-center text-copy-2">{r.wins}</td>
+                              <td className="px-3 py-2.5 text-center text-copy-2">{r.draws}</td>
+                              <td className="px-3 py-2.5 text-center text-copy-2">{r.losses}</td>
+                              <td className="px-3 py-2.5 text-center font-semibold text-copy">{r.points}</td>
+                              <td className={`px-3 py-2.5 text-center font-semibold ${bonusPts > 0 ? 'text-brand' : 'text-copy-3'}`}>{bonusLabel}</td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Bracket grid (not shown for PL) */}
+            {bracketSport !== 'premier-league' && (bracketLoading ? (
               <div className="flex items-center gap-2 text-sm text-copy-3"><Spinner /> Loading bracket…</div>
             ) : (
               <div className="bg-card border border-line rounded-2xl p-6 space-y-5">
@@ -3168,7 +3281,8 @@ export default function AdminPage() {
                             const teamId = bracketRounds[roundKey][idx] ?? '';
                             const teamName = bracketTeams.find(t => t.id === teamId)?.name ?? '';
                             const isEditing = bracketEditSlot?.round === roundKey && bracketEditSlot?.idx === idx;
-                            const filteredTeams = bracketTeams.filter(t =>
+                            const availableTeams = getAvailableTeamsForSlot(roundKey, idx);
+                            const filteredTeams = availableTeams.filter(t =>
                               !bracketSearchQuery || t.name.toLowerCase().includes(bracketSearchQuery.toLowerCase())
                             );
 
@@ -3320,41 +3434,7 @@ export default function AdminPage() {
                   ))}
                 </div>
               </div>
-            )}
-
-            {/* Premier League section */}
-            <div className="bg-card border border-line rounded-2xl p-6 space-y-4">
-              <h2 className="text-base font-semibold text-copy">Premier League Table Bonuses</h2>
-              <p className="text-xs text-copy-3">
-                When enabled, bonus points mirror real-world PL table standings: top 8 → +10 pts, top 4 → +15 pts additional, top 2 → +25 pts additional. Bonuses are recalculated from live table data each time you recalculate.
-              </p>
-
-              <div className="flex items-center gap-4">
-                <button
-                  onClick={togglePLBonus}
-                  disabled={plToggling}
-                  className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none ${plEnabled ? 'bg-brand' : 'bg-field border border-line-2'}`}
-                >
-                  <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${plEnabled ? 'translate-x-6' : 'translate-x-1'}`} />
-                </button>
-                <span className="text-sm text-copy-2">{plEnabled ? 'Enabled' : 'Disabled'}</span>
-                {plEnabled && (
-                  <button
-                    onClick={recalculatePL}
-                    disabled={plRecalculating}
-                    className="px-4 py-1.5 rounded-lg bg-field border border-line-2 text-xs font-semibold text-copy-2 hover:border-brand/50 disabled:opacity-50 transition-colors flex items-center gap-2"
-                  >
-                    {plRecalculating && <Spinner />}
-                    {plRecalculating ? 'Recalculating…' : 'Recalculate Now'}
-                  </button>
-                )}
-              </div>
-              {plStatus.status !== 'idle' && (
-                <p className={`text-sm font-medium ${plStatus.status === 'success' ? 'text-green-500' : 'text-red-500'}`}>
-                  {plStatus.message}
-                </p>
-              )}
-            </div>
+            ))}
 
           </div>
         )}
