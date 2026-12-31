@@ -33,7 +33,7 @@ const SYNCS = [
   { key: 'recalculate',  label: 'Recalculate Scoring',      endpoint: '/admin/ingestion/recalculate-scoring' },
 ];
 
-type Tab = 'sync' | 'bonus' | 'preset' | 'deadlines' | 'leagues' | 'elimination' | 'users' | 'season-dates' | 'pricing' | 'odds' | 'announcements';
+type Tab = 'sync' | 'bonus' | 'preset' | 'deadlines' | 'leagues' | 'elimination' | 'users' | 'season-dates' | 'pricing' | 'odds' | 'announcements' | 'playoffs';
 
 interface AdminUser { id: string; email: string; displayName: string; roles: string[]; isPremium: boolean; createdAt: string; }
 
@@ -423,6 +423,157 @@ export default function AdminPage() {
       if (next.has(sportId)) next.delete(sportId); else next.add(sportId);
       return next;
     });
+  }
+
+  // ── Playoff Bracket ───────────────────────────────────────────────────────
+  const BRACKET_SPORTS = [
+    { key: 'ucl',              label: 'UCL' },
+    { key: 'nfl',              label: 'NFL' },
+    { key: 'nba',              label: 'NBA' },
+    { key: 'nhl',              label: 'NHL' },
+    { key: 'mlb',              label: 'MLB' },
+    { key: 'ncaa-football',    label: 'NCAAF' },
+    { key: 'ncaa-basketball',  label: 'NCAAB' },
+  ];
+
+  const ROUND_CONFIG = [
+    { key: 'r16',      label: 'R16',        slots: 16 },
+    { key: 'qf',       label: 'QF',         slots: 8  },
+    { key: 'sf',       label: 'SF',         slots: 4  },
+    { key: 'final',    label: 'Final',       slots: 2  },
+    { key: 'champion', label: 'Champion',   slots: 1  },
+  ] as const;
+
+  type BracketRoundKey = 'r16' | 'qf' | 'sf' | 'final' | 'champion';
+
+  interface BracketRounds { r16: string[]; qf: string[]; sf: string[]; final: string[]; champion: string[]; }
+
+  const emptyRounds = (): BracketRounds => ({
+    r16: Array(16).fill(''),
+    qf: Array(8).fill(''),
+    sf: Array(4).fill(''),
+    final: Array(2).fill(''),
+    champion: Array(1).fill(''),
+  });
+
+  const [bracketSport, setBracketSport] = useState(BRACKET_SPORTS[0].key);
+  const [bracketSeason, setBracketSeason] = useState('');
+  const [bracketSeasons, setBracketSeasons] = useState<Season[]>([]);
+  const [bracketTeams, setBracketTeams] = useState<Team[]>([]);
+  const [bracketRounds, setBracketRounds] = useState<BracketRounds>(emptyRounds());
+  const [bracketLoading, setBracketLoading] = useState(false);
+  const [bracketSaving, setBracketSaving] = useState(false);
+  const [bracketStatus, setBracketStatus] = useState<{ status: 'idle' | 'success' | 'error'; message: string }>({ status: 'idle', message: '' });
+
+  // PL bonus config
+  const [plEnabled, setPlEnabled] = useState(false);
+  const [plConfigLoaded, setPlConfigLoaded] = useState(false);
+  const [plToggling, setPlToggling] = useState(false);
+  const [plRecalculating, setPlRecalculating] = useState(false);
+  const [plStatus, setPlStatus] = useState<{ status: 'idle' | 'success' | 'error'; message: string }>({ status: 'idle', message: '' });
+
+  useEffect(() => {
+    if (tab !== 'playoffs') return;
+    // Load PL config
+    if (!plConfigLoaded) {
+      api.get<{ enabled: boolean }>('/admin/pl-bonus-config')
+        .then(d => { setPlEnabled(d.enabled); setPlConfigLoaded(true); })
+        .catch(() => {});
+    }
+  }, [tab, plConfigLoaded]);
+
+  // Load teams + seasons when bracketSport changes
+  useEffect(() => {
+    setBracketTeams([]);
+    setBracketSeasons([]);
+    setBracketSeason('');
+    setBracketRounds(emptyRounds());
+    Promise.all([
+      fetch(`${BASE}/sports/leagues/${bracketSport}/teams`).then(r => r.json()).catch(() => []),
+      fetch(`${BASE}/sports/leagues/${bracketSport}/seasons`).then(r => r.json()).catch(() => []),
+    ]).then(([ts, ss]: [Team[], Season[]]) => {
+      setBracketTeams([...ts].sort((a, b) => a.name.localeCompare(b.name)));
+      const sorted = [...ss].sort((a, b) => b.label.localeCompare(a.label));
+      setBracketSeasons(sorted);
+      if (sorted.length > 0) setBracketSeason(sorted[0].id);
+    });
+  }, [bracketSport]);
+
+  // Load existing bracket when season changes
+  useEffect(() => {
+    if (!bracketSeason) return;
+    setBracketLoading(true);
+    api.get<BracketRounds | null>(`/admin/playoff-brackets/${bracketSport}/${bracketSeason}`)
+      .then(data => {
+        if (data) {
+          setBracketRounds({
+            r16:      (data as any).rounds?.r16      ?? data.r16      ?? Array(16).fill(''),
+            qf:       (data as any).rounds?.qf       ?? data.qf       ?? Array(8).fill(''),
+            sf:       (data as any).rounds?.sf       ?? data.sf       ?? Array(4).fill(''),
+            final:    (data as any).rounds?.final    ?? data.final    ?? Array(2).fill(''),
+            champion: (data as any).rounds?.champion ?? data.champion ?? Array(1).fill(''),
+          });
+        } else {
+          setBracketRounds(emptyRounds());
+        }
+      })
+      .catch(() => setBracketRounds(emptyRounds()))
+      .finally(() => setBracketLoading(false));
+  }, [bracketSport, bracketSeason]);
+
+  function setBracketSlot(round: BracketRoundKey, idx: number, teamId: string) {
+    setBracketRounds(prev => ({
+      ...prev,
+      [round]: prev[round].map((v, i) => i === idx ? teamId : v),
+    }));
+  }
+
+  async function saveBracket() {
+    if (!bracketSeason) return;
+    setBracketSaving(true);
+    setBracketStatus({ status: 'idle', message: '' });
+    try {
+      await api.post('/admin/playoff-brackets', {
+        sportKey: bracketSport,
+        seasonId: bracketSeason,
+        rounds: bracketRounds,
+      });
+      setBracketStatus({ status: 'success', message: 'Bracket saved and bonus points updated.' });
+      setTimeout(() => setBracketStatus({ status: 'idle', message: '' }), 4000);
+    } catch (e: unknown) {
+      setBracketStatus({ status: 'error', message: e instanceof Error ? e.message : 'Failed to save' });
+    } finally {
+      setBracketSaving(false);
+    }
+  }
+
+  async function togglePLBonus() {
+    setPlToggling(true);
+    setPlStatus({ status: 'idle', message: '' });
+    try {
+      const res = await api.post<{ enabled: boolean }>('/admin/pl-bonus-config', { enabled: !plEnabled });
+      setPlEnabled(res.enabled);
+      setPlStatus({ status: 'success', message: res.enabled ? 'PL bonuses enabled and applied.' : 'PL bonuses disabled and removed.' });
+      setTimeout(() => setPlStatus({ status: 'idle', message: '' }), 4000);
+    } catch (e: unknown) {
+      setPlStatus({ status: 'error', message: e instanceof Error ? e.message : 'Failed' });
+    } finally {
+      setPlToggling(false);
+    }
+  }
+
+  async function recalculatePL() {
+    setPlRecalculating(true);
+    setPlStatus({ status: 'idle', message: '' });
+    try {
+      const res = await api.post<{ applied: number }>('/admin/pl-bonus-config/recalculate');
+      setPlStatus({ status: 'success', message: `PL bonuses recalculated: ${res.applied} entries applied.` });
+      setTimeout(() => setPlStatus({ status: 'idle', message: '' }), 4000);
+    } catch (e: unknown) {
+      setPlStatus({ status: 'error', message: e instanceof Error ? e.message : 'Failed' });
+    } finally {
+      setPlRecalculating(false);
+    }
   }
 
   // ── Auction Preset ─────────────────────────────────────────────────────────
@@ -984,6 +1135,7 @@ export default function AdminPage() {
     { key: 'users',         label: 'Users' },
     { key: 'odds',          label: 'Odds Rankings' },
     { key: 'announcements', label: 'Announcements' },
+    { key: 'playoffs',      label: 'Playoff Brackets' },
   ];
 
   return (
@@ -2941,6 +3093,140 @@ export default function AdminPage() {
                 ))}
               </div>
             </div>
+          </div>
+        )}
+
+        {/* ── Playoff Brackets ── */}
+        {tab === 'playoffs' && (
+          <div className="space-y-8">
+
+            {/* Sport + season selectors */}
+            <div className="bg-card border border-line rounded-2xl p-6 space-y-4">
+              <h2 className="text-base font-semibold text-copy">Playoff Bracket</h2>
+              <p className="text-xs text-copy-3">Select teams advancing through each round. Bonus points are automatically recalculated when you save.</p>
+
+              <div className="flex flex-wrap gap-3">
+                {BRACKET_SPORTS.map(s => (
+                  <button
+                    key={s.key}
+                    onClick={() => setBracketSport(s.key)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${bracketSport === s.key ? 'bg-brand text-white' : 'bg-field border border-line-2 text-copy-2 hover:border-brand/50'}`}
+                  >
+                    {s.label}
+                  </button>
+                ))}
+              </div>
+
+              {bracketSeasons.length > 0 && (
+                <div className="flex items-center gap-3">
+                  <label className="text-xs text-copy-3 font-medium">Season</label>
+                  <select
+                    value={bracketSeason}
+                    onChange={e => setBracketSeason(e.target.value)}
+                    className="bg-field border border-line-2 rounded-lg px-3 py-1.5 text-xs text-copy focus:outline-none focus:border-brand"
+                  >
+                    {bracketSeasons.map(s => (
+                      <option key={s.id} value={s.id}>{s.label}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+            </div>
+
+            {/* Bracket grid */}
+            {bracketLoading ? (
+              <div className="flex items-center gap-2 text-sm text-copy-3"><Spinner /> Loading bracket…</div>
+            ) : (
+              <div className="bg-card border border-line rounded-2xl p-6 space-y-4">
+                <div className="overflow-x-auto">
+                  <div className="flex gap-4 min-w-max">
+                    {ROUND_CONFIG.map(round => (
+                      <div key={round.key} className="flex flex-col gap-2" style={{ width: 160 }}>
+                        <div className="text-xs font-semibold text-copy-3 uppercase tracking-wide mb-1">{round.label}</div>
+                        {Array.from({ length: round.slots }).map((_, idx) => (
+                          <select
+                            key={idx}
+                            value={bracketRounds[round.key as BracketRoundKey][idx] ?? ''}
+                            onChange={e => setBracketSlot(round.key as BracketRoundKey, idx, e.target.value)}
+                            className="bg-field border border-line-2 rounded-lg px-2 py-1.5 text-xs text-copy focus:outline-none focus:border-brand w-full"
+                          >
+                            <option value="">— empty —</option>
+                            {bracketTeams.map(t => (
+                              <option key={t.id} value={t.id}>{t.name}</option>
+                            ))}
+                          </select>
+                        ))}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-4 pt-2">
+                  <button
+                    onClick={saveBracket}
+                    disabled={bracketSaving || !bracketSeason}
+                    className="px-5 py-2 rounded-xl bg-brand text-white text-sm font-semibold hover:bg-brand-2 disabled:opacity-50 transition-colors flex items-center gap-2"
+                  >
+                    {bracketSaving && <Spinner />}
+                    {bracketSaving ? 'Saving…' : 'Save & Apply Bonuses'}
+                  </button>
+                  {bracketStatus.status !== 'idle' && (
+                    <span className={`text-sm font-medium ${bracketStatus.status === 'success' ? 'text-green-500' : 'text-red-500'}`}>
+                      {bracketStatus.message}
+                    </span>
+                  )}
+                </div>
+
+                {/* Bonus legend */}
+                <div className="pt-2 border-t border-line flex flex-wrap gap-x-6 gap-y-1">
+                  {[
+                    { label: 'R16 → QF (1st win)', pts: 10 },
+                    { label: 'QF → SF (2nd win)', pts: 15 },
+                    { label: 'SF → Final (3rd win)', pts: 25 },
+                    { label: 'Champion', pts: 50 },
+                  ].map(r => (
+                    <span key={r.label} className="text-xs text-copy-3">
+                      <span className="font-semibold text-copy-2">{r.label}</span> → +{r.pts} pts
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Premier League section */}
+            <div className="bg-card border border-line rounded-2xl p-6 space-y-4">
+              <h2 className="text-base font-semibold text-copy">Premier League Table Bonuses</h2>
+              <p className="text-xs text-copy-3">
+                When enabled, bonus points mirror real-world PL table standings: top 8 → +10 pts, top 4 → +15 pts additional, top 2 → +25 pts additional. Bonuses are recalculated from live table data each time you recalculate.
+              </p>
+
+              <div className="flex items-center gap-4">
+                <button
+                  onClick={togglePLBonus}
+                  disabled={plToggling}
+                  className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none ${plEnabled ? 'bg-brand' : 'bg-field border border-line-2'}`}
+                >
+                  <span className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${plEnabled ? 'translate-x-6' : 'translate-x-1'}`} />
+                </button>
+                <span className="text-sm text-copy-2">{plEnabled ? 'Enabled' : 'Disabled'}</span>
+                {plEnabled && (
+                  <button
+                    onClick={recalculatePL}
+                    disabled={plRecalculating}
+                    className="px-4 py-1.5 rounded-lg bg-field border border-line-2 text-xs font-semibold text-copy-2 hover:border-brand/50 disabled:opacity-50 transition-colors flex items-center gap-2"
+                  >
+                    {plRecalculating && <Spinner />}
+                    {plRecalculating ? 'Recalculating…' : 'Recalculate Now'}
+                  </button>
+                )}
+              </div>
+              {plStatus.status !== 'idle' && (
+                <p className={`text-sm font-medium ${plStatus.status === 'success' ? 'text-green-500' : 'text-red-500'}`}>
+                  {plStatus.message}
+                </p>
+              )}
+            </div>
+
           </div>
         )}
 
