@@ -754,7 +754,11 @@ export default function LeaguePage() {
       )}
       {mountedTabs.has('playoffs') && (
         <div className={tab !== 'playoffs' ? 'hidden' : ''}>
-          <PlayoffsTab selectedSports={league.selectedSports ?? []} />
+          <PlayoffsTab
+              selectedSports={league.selectedSports ?? []}
+              fantasyTeams={fantasyTeams}
+              ownerNameByUserId={Object.fromEntries(members.filter((m: Member) => m.displayName).map((m: Member) => [m.userId, m.displayName!]))}
+            />
         </div>
       )}
       {mountedTabs.has('commissioner') && isCommissioner && (

@@ -1,8 +1,10 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useParams } from 'next/navigation';
 import { Spinner, formatLeagueName } from '../_components';
+import type { FantasyTeam } from '../_types';
+import { useTeamProfile } from '@/context/TeamProfileContext';
 
 const BASE = 'https://fantasy-gauntlet-backend-production.up.railway.app/api/v1';
 
@@ -65,94 +67,6 @@ function bonusForRound(roundKey: RoundKey): number {
   const idx = ROUND_KEYS.indexOf(roundKey);
   for (let i = 1; i <= idx; i++) total += ROUND_BONUS[ROUND_KEYS[i]] ?? 0;
   return total;
-}
-
-// ─── Team popup modal ────────────────────────────────────────────────────────
-
-function TeamModal({ teamId, teams, bracket, member, onClose }: {
-  teamId: string;
-  teams: Record<string, TeamInfo>;
-  bracket: BracketDoc;
-  member: MemberInfo | undefined;
-  onClose: () => void;
-}) {
-  const team = teams[teamId];
-
-  // Find the furthest round this team reached
-  const bestRound = [...ROUND_KEYS].reverse().find(rk =>
-    bracket.rounds[rk]?.includes(teamId)
-  ) ?? 'r16';
-
-  const totalBonus = bonusForRound(bestRound);
-
-  const progression = ROUND_KEYS.filter((rk, i) => {
-    if (i === 0) return bracket.rounds[rk]?.includes(teamId);
-    return bracket.rounds[rk]?.includes(teamId);
-  });
-
-  return (
-    <div
-      style={{ position: 'fixed', inset: 0, zIndex: 1000, background: 'rgba(0,0,0,0.65)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}
-      onClick={onClose}
-    >
-      <div
-        style={{ background: 'var(--color-card, #1e293b)', border: '1px solid var(--color-line, #334155)', borderRadius: 16, padding: 20, width: 300, maxWidth: '100%' }}
-        onClick={e => e.stopPropagation()}
-      >
-        {/* Header */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 16 }}>
-          {team?.logoUrl && (
-            <img src={team.logoUrl} alt="" style={{ width: 40, height: 40, objectFit: 'contain', flexShrink: 0 }} />
-          )}
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--color-copy, #e2e8f0)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-              {team?.name ?? teamId}
-            </div>
-            {member && (
-              <div style={{ fontSize: 12, color: 'var(--color-copy-3, #94a3b8)', marginTop: 2 }}>
-                Owned by <span style={{ color: 'var(--color-copy-2, #cbd5e1)', fontWeight: 600 }}>{member.displayName}</span>
-              </div>
-            )}
-          </div>
-          <button
-            onClick={onClose}
-            style={{ background: 'none', border: 'none', color: 'var(--color-copy-3, #94a3b8)', fontSize: 18, cursor: 'pointer', padding: '0 4px', flexShrink: 0 }}
-          >✕</button>
-        </div>
-
-        {/* Bracket progression */}
-        <div style={{ background: 'var(--color-field, #0f172a)', borderRadius: 10, padding: '12px 14px', marginBottom: 14 }}>
-          <div style={{ fontSize: 10, fontWeight: 600, color: 'var(--color-copy-3, #94a3b8)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 8 }}>
-            Bracket Progress
-          </div>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-            {ROUND_KEYS.filter(rk => rk !== 'r16').map(rk => {
-              const reached = bracket.rounds[rk]?.includes(teamId);
-              return (
-                <span key={rk} style={{
-                  fontSize: 10, fontWeight: 600, padding: '3px 8px', borderRadius: 20,
-                  background: reached ? 'var(--color-brand-dim, rgba(99,102,241,0.15))' : 'transparent',
-                  color: reached ? 'var(--color-brand, #6366f1)' : 'var(--color-copy-3, #64748b)',
-                  border: reached ? '1px solid var(--color-brand, #6366f1)' : '1px solid transparent',
-                  opacity: reached ? 1 : 0.4,
-                }}>
-                  {ROUND_LABELS[rk]}
-                </span>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Total bonus */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 14px', background: 'var(--color-field, #0f172a)', borderRadius: 10 }}>
-          <span style={{ fontSize: 13, color: 'var(--color-copy-2, #cbd5e1)' }}>Bracket bonus earned</span>
-          <span style={{ fontSize: 16, fontWeight: 700, color: totalBonus > 0 ? 'var(--color-brand, #6366f1)' : 'var(--color-copy-3, #64748b)' }}>
-            {totalBonus > 0 ? `+${totalBonus} pts` : '—'}
-          </span>
-        </div>
-      </div>
-    </div>
-  );
 }
 
 // ─── Team card ───────────────────────────────────────────────────────────────
@@ -367,9 +281,14 @@ const ALL_BRACKET_SPORTS = [
   { key: 'ncaa-basketball', label: 'NCAAB' },
 ];
 
-export function PlayoffsTab({ selectedSports }: { selectedSports: string[] }) {
+export function PlayoffsTab({ selectedSports, fantasyTeams, ownerNameByUserId }: {
+  selectedSports: string[];
+  fantasyTeams: FantasyTeam[];
+  ownerNameByUserId: Record<string, string>;
+}) {
   const params = useParams();
   const leagueId = params?.id as string | undefined;
+  const { openProfile } = useTeamProfile();
 
   const leagueSports = selectedSports.filter(s => BRACKET_SPORTS.includes(s));
   const orderedSports = [
@@ -382,8 +301,6 @@ export function PlayoffsTab({ selectedSports }: { selectedSports: string[] }) {
   const [teams, setTeams] = useState<Record<string, TeamInfo>>({});
   const [loading, setLoading] = useState(false);
   const [empty, setEmpty] = useState(false);
-  const [ownerMap, setOwnerMap] = useState<Record<string, MemberInfo>>({});
-  const [modalTeamId, setModalTeamId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!activeSport) return;
@@ -401,29 +318,40 @@ export function PlayoffsTab({ selectedSports }: { selectedSports: string[] }) {
     }).finally(() => setLoading(false));
   }, [activeSport]);
 
-  // Fetch league member picks to show owners on each team card
-  useEffect(() => {
-    if (!leagueId || !activeSport) return;
-    fetch(`${BASE}/leagues/${leagueId}`)
-      .then(r => r.ok ? r.json() : null)
-      .then((data) => {
-        if (!data) return;
-        const members: unknown[] = data.members ?? data.participants ?? [];
-        const map: Record<string, MemberInfo> = {};
-        for (const m of members as Record<string, unknown>[]) {
-          const sel = (m.teamSelections ?? m.selections ?? m.picks ?? {}) as Record<string, string>;
-          const teamId = sel[activeSport];
-          if (teamId) {
-            map[teamId] = {
-              userId: (m.userId ?? m.id ?? '') as string,
-              displayName: (m.displayName ?? m.name ?? m.username ?? 'Unknown') as string,
-            };
-          }
+  // Map bracket team ID → owner. ownedTeamIds are stored as "sport_TEAMID"
+  // (e.g. "mlb_CHW") while bracket rounds use the bare ID ("CHW"), so strip the prefix.
+  const ownerMap = useMemo(() => {
+    const map: Record<string, MemberInfo> = {};
+    const prefix = `${activeSport}_`;
+    for (const ft of fantasyTeams) {
+      if (ft.isPlaceholder) continue;
+      const displayName = ownerNameByUserId[ft.userId] ?? ft.displayName;
+      for (const teamId of ft.ownedTeamIds) {
+        if (teamId.startsWith(prefix)) {
+          map[teamId.slice(prefix.length)] = { userId: ft.userId, displayName };
         }
-        setOwnerMap(map);
-      })
-      .catch(() => {});
-  }, [leagueId, activeSport]);
+      }
+    }
+    return map;
+  }, [fantasyTeams, ownerNameByUserId, activeSport]);
+
+  function handleTeamClick(teamId: string) {
+    if (!bracket) return;
+    const team = teams[teamId];
+    const owner = ownerMap[teamId];
+    const bestRound = ([...ROUND_KEYS] as RoundKey[]).reverse().find(rk =>
+      bracket.rounds[rk]?.includes(teamId)
+    ) ?? ('r16' as RoundKey);
+    openProfile({
+      teamId,
+      leagueId: leagueId ?? undefined,
+      name: team?.name,
+      logoUrl: team?.logoUrl ?? null,
+      sportLeagueId: activeSport,
+      ownerDisplayName: owner?.displayName,
+      bonusPoints: bonusForRound(bestRound),
+    });
+  }
 
   const hasAnyData = bracket && Object.values(bracket.rounds ?? {}).some(
     (arr: unknown) => Array.isArray(arr) && arr.some(Boolean)
@@ -473,7 +401,7 @@ export function PlayoffsTab({ selectedSports }: { selectedSports: string[] }) {
             teams={teams}
             split={CONFERENCE_SPLITS[activeSport]}
             ownerMap={ownerMap}
-            onTeamClick={setModalTeamId}
+            onTeamClick={handleTeamClick}
           />
 
           <div className="pt-3 border-t border-line flex flex-wrap gap-x-5 gap-y-1">
@@ -489,17 +417,6 @@ export function PlayoffsTab({ selectedSports }: { selectedSports: string[] }) {
             ))}
           </div>
         </div>
-      )}
-
-      {/* Team detail popup */}
-      {modalTeamId && bracket && (
-        <TeamModal
-          teamId={modalTeamId}
-          teams={teams}
-          bracket={bracket}
-          member={ownerMap[modalTeamId]}
-          onClose={() => setModalTeamId(null)}
-        />
       )}
     </div>
   );
